@@ -242,7 +242,7 @@ def build_server(case_dir: str):  # noqa: ANN201
     @mcp.tool()
     async def audit_code(folder: str = "data") -> dict:
         """List every data-shaping line (drop/keep/filter, recode/replace, winsorise/trim, merge, weights) in the
-        authors' Stata, R and Python code under folder, with file and line, to compare with the paper."""
+        authors' Stata, R, Python, EViews, SPSS and SAS code (and Stata logs) under folder, with file and line, to compare with the paper."""
         return await thread(arsenal.audit_code, folder)
 
     @mcp.tool()
@@ -287,7 +287,7 @@ def build_server(case_dir: str):  # noqa: ANN201
 
     @mcp.tool()
     async def inspect_dataset(path: str, include_rows: bool = False) -> dict:
-        """Columns, types, missingness, value ranges, Stata variable labels and optional row previews via include_rows=True."""
+        """Columns, types, missingness, value ranges, variable labels and optional row previews via include_rows=True."""
         return await thread(arsenal.inspect_dataset, path, include_rows)
 
     # ---------------------------------------------------------- fabrica

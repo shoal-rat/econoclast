@@ -109,7 +109,8 @@ def last_digits(series) -> dict:  # noqa: ANN001
     even = sum(rest) / 8
     p_rest = _chi2_p(sum((c - even) ** 2 / even for c in rest), 7) if even >= 5 else 1.0
     shy = float(binom.cdf(cnt.get("0", 0) + cnt.get("5", 0), n, 0.2))
-    grid = max(rest) > 4 * (sorted(rest)[3] + 1)  # a unit conversion leaves some digits empty
+    # a unit conversion leaves some digits thin, but no unit ends in only two or three of the ten
+    grid = max(rest) > 4 * (sorted(rest)[3] + 1) and len(cnt) > 3
     return {"n": n, "ran": True, "chi2": round(chi2, 1), "p": round(p, 8), "p_without_0_and_5": round(p_rest, 8),
             "p_avoids_0_and_5": round(shy, 8), "suspect": bool(shy < 1e-5 or p_rest < 1e-6 and not grid),
             "counts": {str(d): cnt.get(str(d), 0) for d in range(10)}}
@@ -214,7 +215,7 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
     dup["exact_pairs_foretold"] = round(foretold, 2)
     exact = dup["exact_pairs"]
     if exact and exact <= dup["rows"] and exact > 20 * dup["pairs_expected_by_chance"] and exact > 7 * max(foretold, 0.2 if exact >= 5 else 0.05):
-        flags.append({"test": "duplicate-rows", "hint": "high" if dup["exact_duplicate_rows"] > max(8, 0.01 * dup["rows"]) else "medium",
+        flags.append({"test": "duplicate-rows", "hint": "high" if dup["exact_duplicate_rows"] > max(10, 0.02 * dup["rows"]) else "medium",
                       "issue": f"{dup['exact_duplicate_rows']} rows are exact copies of another row (ids aside)",
                       "evidence": dup, "settle": "Print the twins with their ids and dates. Real panels repeat units, not whole rows."})
     per_col = {}

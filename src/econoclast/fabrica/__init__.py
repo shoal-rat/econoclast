@@ -26,7 +26,7 @@ log = get_logger("fabrica")
 # Lean by default; heavy extras (pyfixest + numba, pyarrow, scikit-learn, doubleml, ...) are installed on
 # demand with fabrica_build(extra_packages=[...]) so the shared workshop stays small.
 BASE_PACKAGES = (
-    "numpy", "pandas", "scipy", "statsmodels", "linearmodels", "matplotlib", "pyreadstat", "openpyxl", "xlrd",
+    "numpy", "pandas", "scipy", "statsmodels", "linearmodels", "matplotlib", "pyreadstat", "openpyxl", "xlrd", "rdata",
     "rdrobust", "rddensity", "httpx",
 )
 PYTHON_VERSION = "3.12"

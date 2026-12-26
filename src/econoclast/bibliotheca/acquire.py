@@ -15,11 +15,12 @@ from pathlib import Path
 import httpx
 
 from econoclast.bibliotheca.datalinks import DataLink
+from econoclast.formats import TABLES
 from econoclast.log import get_logger
 
 log = get_logger("replication.acquire")
 
-_TABULAR = (".csv", ".dta", ".tsv", ".parquet", ".xlsx", ".xls", ".sav", ".rds", ".rdata", ".feather")
+_TABULAR = TABLES
 _HEADERS = {"User-Agent": ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
                            "(KHTML, like Gecko) Chrome/126.0 Safari/537.36 Econoclast/2")}
 _TIMEOUT = 120.0
@@ -171,20 +172,14 @@ def pick_main_table(tables: list[Path], paper) -> Path | None:  # noqa: ANN001
 def _columns(path: Path) -> list[str]:
     import pandas as pd
 
+    from econoclast.viae.io import load_table
+
     suf = path.suffix.lower()
-    if suf in (".sav", ".rds", ".rdata", ".feather", ".xls"):
-        return []
     if suf == ".csv":
         return list(pd.read_csv(path, nrows=5).columns)
     if suf == ".tsv":
         return list(pd.read_csv(path, sep="\t", nrows=5).columns)
-    if suf == ".dta":
-        return list(pd.read_stata(path, convert_categoricals=False).columns)
-    if suf == ".parquet":
-        return list(pd.read_parquet(path).columns)
-    if suf == ".xlsx":
-        return list(pd.read_excel(path, nrows=5).columns)
-    return []
+    return [str(c) for c in load_table(str(path)).columns]
 
 
 def _name_from_url(url: str, ctype: str) -> str:

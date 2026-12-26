@@ -22,6 +22,7 @@ from typing import Any
 from econoclast import world
 from econoclast.case.store import Case, home, list_cases
 from econoclast.config import Settings
+from econoclast.formats import TABLES
 from econoclast.log import get_logger
 from econoclast.version import __version__
 
@@ -333,7 +334,7 @@ class Api:
 
         types = {
             "paper": ("Papers (*.pdf;*.tex;*.txt;*.md;*.html)", "All files (*.*)"),
-            "data": ("Data (*.csv;*.dta;*.xlsx;*.xls;*.parquet;*.tsv;*.zip;*.sav)", "All files (*.*)"),
+            "data": ("Data (" + ";".join(f"*{x}" for x in (*TABLES, ".zip")) + ")", "All files (*.*)"),
         }.get(kind, ("All files (*.*)",))
         dialog = getattr(webview, "FileDialog", None)
         mode = dialog.OPEN if dialog else webview.OPEN_DIALOG

@@ -38,13 +38,13 @@ own agent.
 | `find_data_links()` | Horreum | Zenodo, Dataverse, openICPSR, OSF, GitHub and direct links in the text |
 | `fetch_dataset(url)` | Horreum | download and unpack a package (code included) |
 | `public_series(source, series)` | Horreum | FRED series and World Bank indicators, no key needed |
-| `inspect_dataset(path)` | Horreum | columns, types, missingness, ranges, Stata labels, raw previews only with explicit include_rows |
+| `inspect_dataset(path)` | Horreum | columns, types, missingness, ranges, variable labels (Stata, SPSS, SAS), raw previews only with explicit include_rows |
 | `fabrica_build(extra_packages)` | Fabrica | build or extend the shared quant workshop |
 | `fabrica_run(script)` | Fabrica | run `.py` / `.R` / `.sh` inside the workshop; returns output tails and new files |
 | `prepare_environment(packages)` | Fabrica | Mac research mode. Install compatible Python wheels under this case's `runtime/python/`. |
 | `run_submission(script, args, inputs)` | Fabrica | Mac research mode. Run an attached or downloaded program or a conversion script offline in a separate working copy. |
 | `reproduce(what, paper_value, reproduced_value, ...)` | Fabrica | record the comparison, absolute tolerance, environment, seed, generating script, input and output paths and file sizes |
-| `audit_code(folder)` | Fabrica | every drop, filter, recode, trim, merge and weight in the authors' Stata, R and Python |
+| `audit_code(folder)` | Fabrica | every drop, filter, recode, trim, merge and weight in the authors' Stata, R, Python, EViews, SPSS and SAS code, and in Stata logs |
 | `forensics_data(path, treatment, outcome, id_columns)` | Fabrica | copied blocks, copies with noise added, round numbers with noise on top, answers reused at a constant step, totals typed over, change spread evenly up to a ceiling, columns typed in two fonts, moved rows, shifted copies, columns made from other columns, generated data, holes in the ids, the Excel calculation chain, digits, Benford, balance; shows the effect with and without the suspicious rows |
 | `table_forensics(locator, ...)` | Scriptorium | no data needed: SDs too large for their own minimum and maximum, standard errors that do not follow from the SDs, impossible percentages, parts that do not add up, groups that do not pool, SDs too alike, arms too balanced, independent estimates that agree or succeed too often |
 | `match_source(path, other, other_label)` | Palatium, Horreum | was it taken from somewhere else: shared runs of numbers, estimates and passages between two papers; pasted, blurred or identically distributed columns between two datasets |

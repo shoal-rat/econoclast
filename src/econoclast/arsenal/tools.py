@@ -492,6 +492,7 @@ class Arsenal:
         return {"ok": True, "path": self._rel(out)}
 
     def inspect_dataset(self, path: str, include_rows: bool = False) -> dict[str, Any]:
+        from econoclast.viae.io import labels as labels_of
         from econoclast.viae.io import load_table
 
         p = self._resolve(path)
@@ -511,18 +512,14 @@ class Arsenal:
                 d = s.describe()
                 entry.update({"mean": _f(d.get("mean")), "min": _f(d.get("min")), "max": _f(d.get("max"))})
             cols.append(entry)
-        labels = {}
-        if p.suffix.lower() == ".dta":
-            try:
-                import pandas as pd
-
-                with pd.io.stata.StataReader(str(p)) as rd:
-                    labels = {k: v for k, v in rd.variable_labels().items() if v}
-            except Exception:  # noqa: BLE001
-                labels = {}
+        try:
+            labels = labels_of(str(p))
+        except Exception:  # noqa: BLE001
+            labels = {}
         self.case.emit("intel", about="dataset", file=self._rel(p), rows=int(len(df)), cols=int(df.shape[1]))
         return {"ok": True, "path": self._rel(p), "rows": int(len(df)), "n_columns": int(df.shape[1]),
                 "columns": cols, "variable_labels": dict(list(labels.items())[:120]),
+                **({"unread": df.attrs["unread"]} if df.attrs.get("unread") else {}),
                 "head": df.head(5).to_dict(orient="records") if include_rows else []}
 
     # ------------------------------------------------------------ fabrica

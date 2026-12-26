@@ -96,16 +96,18 @@ def _counts_up(run) -> bool:  # noqa: ANN001
     if len(v) < 3 or (v != np.round(v)).any():
         return False
     step = np.diff(v)
-    return bool((step >= 0).mean() >= 0.7 and (np.median(step[step > 0]) if (step > 0).any() else 99) <= 5)
+    return bool((step >= 0).mean() >= 0.6 and (np.median(step[step > 0]) if (step > 0).any() else 99) <= 5)
 
 
 def _same_calendar(df, run: tuple[int, int, int], copied: set) -> bool:  # noqa: ANN001
-    """Both stretches are one unit each, over the same years: two places that share a published figure do this."""
+    """The two stretches line up on something else: two places over the same years, or the same places in two years.
+    A published figure they share, or one that did not change, looks like this."""
     a, b, k = run
     one, two = df.iloc[a:a + k], df.iloc[b:b + k]
     for c in df.columns:
-        if str(c) not in copied and _numeric(df[c]) and one[c].notna().all() and _counts_up(one[c]) \
-                and one[c].nunique() > k / 2 and (one[c].to_numpy() == two[c].to_numpy()).all():
+        if str(c) in copied or one[c].isna().any() or one[c].nunique() <= k / 2:
+            continue
+        if (not _numeric(df[c]) or label_like(df, c) or _counts_up(one[c])) and (one[c].to_numpy() == two[c].to_numpy()).mean() > 0.9:
             return True
     return False
 
@@ -114,7 +116,7 @@ def copied_blocks(df, id_cols: list[str] | None = None) -> list[dict]:  # noqa: 
     """Stretches of a column pasted somewhere else in the same file."""
     blocks: list[dict] = []
     for c in df.columns:
-        if c in (id_cols or []) or label_like(df, c) or not 4 <= df[c].nunique() or df[c].nunique() > 0.999 * len(df) and not _numeric(df[c]):
+        if c in (id_cols or []) or not _numeric(df[c]) or label_like(df, c) or not 4 <= df[c].nunique() or df[c].nunique() > 0.999 * len(df) and not _numeric(df[c]):
             continue
         x = _codes(df[c].where(df[c].notna(), None))[0]
         k = run_length(x)
@@ -228,7 +230,7 @@ def _jittered_twins(df, id_cols, treatment, outcome, least: int = 60) -> dict:  
     rows = [[int(sub.index[i]), int(sub.index[near[i, first[i]]])] for i in hits]
     return {"ran": True, "columns": [str(c) for c in cols], "dimension": round(dim, 1), "rows_checked": int(ok.sum()),
             "suspicious_rows": len(hits), "expected": round(expected, 2), "p": p,
-            "pairs": rows[:60], "suspect": p < 1e-7 and len(hits) >= max(5, 4 * expected)}
+            "pairs": rows[:60], "suspect": p < 1e-7 and len(hits) >= max(5, 8 * expected)}
 
 
 def jittered_grid(series) -> dict | None:  # noqa: ANN001
@@ -244,8 +246,11 @@ def jittered_grid(series) -> dict | None:  # noqa: ANN001
             continue
         steps, seen = np.unique(np.round(x / g), return_counts=True)
         side = (x / g - np.round(x / g))[np.abs(x / g - np.round(x / g)) > 1e-9]
-        if (seen >= 3).sum() < 6 or not len(side) or not 0.25 < (side > 0).mean() < 0.75:
-            continue  # months tacked onto a year fall on one side only; noise falls on both
+        if (seen >= 3).sum() < 6 or not len(side) or not 0.35 < (side > 0).mean() < 0.65:
+            continue  # months tacked onto a year and prices of 1,995 fall on one side only; noise falls on both
+        apart, often_ = np.unique(np.round(np.abs(side), 6), return_counts=True)
+        if len(apart) < 8 or often_.max() > 0.35 * len(side):
+            continue  # one favourite distance is a price ending or a unit, not noise
         phase = 2 * np.pi * x / g
         r = math.hypot(np.cos(phase).mean(), np.sin(phase).mean())
         off = np.abs(x / g - np.round(x / g)) * g
@@ -330,7 +335,8 @@ def shifted_copies(df, treatment: str = "", outcome: str = "", id_cols: list[str
     """Respondents copied whole, with the answer that matters moved by the same amount."""
     skip = {*(id_cols or []), treatment}
     cols = [c for c in df.columns if c not in skip and not _ID.search(str(c))]
-    targets = [outcome] if outcome in df.columns else [c for c in cols if _numeric(df[c]) and df[c].nunique() >= 5][:40]
+    targets = [outcome] if outcome in df.columns else [c for c in cols if _numeric(df[c]) and df[c].nunique() >= 5
+                                                       and not re.search(r"year|wave|month|date|week|round|period", str(c), re.I)][:40]
     if len(cols) < 4 or len(df) > 100_000:
         return None
     alike = {c: float(((df[c].value_counts(dropna=False) / len(df)) ** 2).sum()) for c in cols}
@@ -358,6 +364,8 @@ def shifted_copies(df, treatment: str = "", outcome: str = "", id_cols: list[str
                 shifts.append(round(abs(float(s.iloc[1]) - float(s.iloc[0])), 7))
         if len(pairs) < 5 or len(cols) <= 60 and len(pairs) < 3 * max((one_apart(c) for c in cols if c != y), default=0):
             continue  # on a short form people differ in one answer all the time, and in any answer
+        if np.mean([abs(a - b) <= 2 for a, b in pairs]) > 0.8:
+            continue  # brothers and sisters listed one after another, numbered 1, 2, 3
         values, counts = np.unique(shifts, return_counts=True)
         found = {"column": str(y), "pairs": len(pairs), "common_shift": float(values[counts.argmax()]),
                  "share_with_common_shift": round(float(counts.max() / len(pairs)), 3), "rows": pairs[:40]}
@@ -423,6 +431,9 @@ def broken_formulas(df, id_cols: list[str] | None = None) -> list[dict]:  # noqa
             continue  # rounding, not retyping
         if kept.nunique() < 10 or kept.value_counts(normalize=True).iloc[0] > 0.5:
             continue
+        rest = df.loc[full.index[odd], [c for c in df.columns if c not in (y, *used) and _numeric(df[c])]].astype(float)
+        if len(rest.columns) and (np.abs(rest.to_numpy() - gap[odd][:, None]) <= loose + 1e-9).mean(axis=0).max() > 0.8:
+            continue  # the difference is another column: a part of the sum we had not seen
         whole = float(np.mean(np.abs(gap[odd] - np.round(gap[odd])) < 0.01))
         if len(odd) > 60 and whole < 0.8:
             continue  # hundreds of exceptions follow a rule nobody wrote down
@@ -554,6 +565,8 @@ def answer_twins(df, treatment: str = "", id_cols: list[str] | None = None) -> d
         value, count = np.unique(steps, return_counts=True)
         same = int(count.max())
         odds = float(poisson.sf(len(pairs) - 1, chance))
+        if (steps == 0).mean() > 0.5:
+            continue  # the same id twice is the same person
         lockstep = same >= 4 and same >= 0.6 * len(pairs) and value[count.argmax()] != 1  # next to each other: one place
         if not (lockstep and odds < 0.05 or odds < 1e-12 and len(pairs) >= 10) or any(_structure(df, k) for k in trio):
             continue
@@ -867,9 +880,9 @@ def scan(df, *, treatment: str = "", outcome: str = "", id_cols: list[str] | Non
 
     if blocks := copied_blocks(df, ids):
         rows = [r for b in blocks for r in range(b["repeated_at"][0], b["repeated_at"][1] + 1)]
-        wide = max(len(b["columns"]) for b in blocks)
         loose = [b for b in blocks if not b["same_calendar"]]
-        flag("copied-blocks", "high" if loose and (wide > 1 or loose[0]["length"] >= 10) else "medium",
+        firm = any(b["length"] >= (12 if len(b["columns"]) > 1 else 20) for b in loose)
+        flag("copied-blocks", "high" if firm else "medium",
              f"{len(blocks)} stretch(es) of values appear again elsewhere in the file, the longest {blocks[0]['length']} rows",
              blocks[:20], rows)
     twins = noisy_copies(df, ids, treatment, outcome)

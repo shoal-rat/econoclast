@@ -95,7 +95,7 @@ Reproduce the headline number, then find out what makes it true.
    or unfamiliar authors' program there is also prepare_environment and run_submission, which run it in isolation.
 2. Write code/reproduce.py: load the data, rebuild the paper's own specification (same sample, controls, fixed
    effects, clustering, weights) and print the focal estimate. If the authors' code is in the package (Stata, R,
-   Python), copy their exact choices; run R with Rscript when installed; translate Stata to Python.
+   Python, EViews, SPSS, SAS), copy their exact choices; run R with Rscript when installed; translate the rest to Python.
 3. fabrica_run("code/reproduce.py"), then reproduce(...) to record the paper's value against yours. A gap that
    survives honest effort is a speculum wound citing the script and output. A match is a parry.
 4. audit_code("data") lists every drop, filter, recode, trim, merge and weight. Rerun the headline without each step
