@@ -138,6 +138,9 @@ Pronounce. review_claim(...) sums up what is left of the claim. Then pronounce_v
   reproduction, yours or anybody's, speaks for the code and says nothing about where the data came from. suspicious is for
   a serious lead below one half. An honest paper gets clean, said just as plainly, whatever its misprints and
   overstatements: clearing a good paper is worth as much as catching a bad one;
+- omission is for data and results the reader cannot find in the paper. When the contrary number is still printed there,
+  prose that oversells it is spin: a fucus wound, and the ruling stays clean. A caveat cut between drafts weighs as
+  omission when the number behind it went too;
 - fraud_confidence: how sure you are, 0 to 1. Your doubt goes in this number, so the words can stay plain;
 - fraud_odds: a probability for each of fabrication, alteration, omission, copying and error. The first four mean done to
   deceive. error is the chance that an honest mistake explains the worst thing you found, not that the paper contains a
