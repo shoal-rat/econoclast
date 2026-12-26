@@ -100,6 +100,17 @@ def test_stata_spss_and_excel(tmp_path, table):
     assert {".dta", ".wf1", ".wf2", ".sav", ".rds"} <= set(TABLES)
 
 
+def test_r_tables_and_time_series(tmp_path, table):
+    import rdata
+
+    from econoclast.viae.io import _r_series
+
+    rdata.write_rds(tmp_path / "a.rds", table)
+    pd.testing.assert_frame_equal(load_table(str(tmp_path / "a.rds")), table, check_dtype=False)
+    d = _r_series(np.arange(8.0), {"dim": [4, 2], "dimnames": [None, ["gdp", "cpi"]], "tsp": [1999.75, 2000.5, 4]})
+    assert d.obs.tolist() == ["1999Q4", "2000Q1", "2000Q2", "2000Q3"] and d.cpi.tolist() == [4, 5, 6, 7]
+
+
 def test_chinese_text_in_an_old_stata_file(tmp_path):
     chinese = "北京市".encode("gb18030").decode("latin-1")
     pd.DataFrame({"city": [chinese, "São Paulo", "Orléans"], "x": [1.0, 2, 3]}).to_stata(tmp_path / "old.dta", write_index=False)

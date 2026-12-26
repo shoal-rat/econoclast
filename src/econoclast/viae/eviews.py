@@ -24,7 +24,7 @@ class _Unreadable(ValueError):
     pass
 
 
-def _dates(freq: int, year: int, period: int, n: int) -> list[str] | None:
+def dates(freq: int, year: int, period: int, n: int) -> list[str] | None:
     """Observation labels, for the calendars that count whole periods in a year. A stacked panel runs on into
     the far future: it gets none."""
     if freq not in (1, 2, 4, 12) or not 1000 <= year or year + n / freq > 2200:
@@ -103,9 +103,9 @@ def read_wf1(path: str | Path):  # noqa: ANN201 - returns a pandas DataFrame
     if not columns:
         raise ValueError(f"No series could be read from this EViews workfile ({len(unread)} found)")
     df = pd.DataFrame(columns)
-    dates = _dates(freq, year, period, n)
-    if dates:
-        df.insert(0, "obs", dates)
+    when = dates(freq, year, period, n)
+    if when:
+        df.insert(0, "obs", when)
     df.attrs["unread"] = unread
     return df
 
@@ -140,9 +140,9 @@ def read_wf2(path: str | Path, wanted: str = ""):  # noqa: ANN201 - returns a pa
         begin = re.match(r"(\d{4})-(\d{2})", str(freq.get("start") or ""))
         per = {"A": 1, "S": 2, "Q": 4, "M": 12}.get(str(freq.get("value") or "").upper(), 0)
         if begin and per:
-            dates = _dates(per, int(begin[1]), (int(begin[2]) - 1) * per // 12 + 1, n)
-            if dates:
-                df.insert(0, "obs", dates)
+            when = dates(per, int(begin[1]), (int(begin[2]) - 1) * per // 12 + 1, n)
+            if when:
+                df.insert(0, "obs", when)
         df.attrs["unread"] = unread
         tables.append((str(page.get("_name") or page.get("name") or ""), df))
     if not tables:

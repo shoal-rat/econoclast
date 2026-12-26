@@ -19,12 +19,47 @@ def _sheet(path: Path, wanted: str = ""):  # noqa: ANN202
     return max((pd.read_excel(book, sheet_name=name) for name in book.sheet_names[:30]), key=lambda d: d.shape[0] * d.shape[1])
 
 
+def _r_series(obj, attrs):  # noqa: ANN001, ANN202
+    """R's time series: a vector or a matrix with a start, an end and a frequency beside it."""
+    import numpy as np
+    import pandas as pd
+
+    from econoclast.viae.eviews import dates
+
+    values = np.asarray(obj)
+    if values.ndim == 1 and attrs.get("dim") is not None:
+        values = values.reshape(tuple(int(k) for k in attrs["dim"]), order="F")
+    values = values.reshape(len(values), -1)
+    names = attrs.get("dimnames")
+    names = names[1] if names is not None and len(names) == 2 and names[1] is not None else None
+    df = pd.DataFrame(values, columns=[str(c) for c in names] if names is not None else
+                      ["value"] if values.shape[1] == 1 else [f"series{k + 1}" for k in range(values.shape[1])])
+    if attrs.get("tsp") is not None:
+        start, _, freq = (float(v) for v in attrs["tsp"])
+        labels = dates(round(freq), int(start + 1e-6), round((start - int(start + 1e-6)) * freq) + 1, len(df))
+        if labels and "obs" not in df:
+            df.insert(0, "obs", labels)
+    return df
+
+
 def _r_object(path: Path, wanted: str = ""):  # noqa: ANN202
+    import numpy as np
     import pandas as pd
     import rdata
 
-    found = (rdata.read_rds if path.suffix.lower() == ".rds" else rdata.read_rda)(path)
-    tables = {k: v for k, v in (found.items() if isinstance(found, dict) else [("", found)]) if isinstance(v, pd.DataFrame)}
+    classes = {**rdata.conversion.DEFAULT_CLASS_MAP, "ts": _r_series, "mts": _r_series}
+    read = rdata.read_rds if path.suffix.lower() == ".rds" else rdata.read_rda
+    try:
+        found = read(path, constructor_dict=classes, default_encoding="utf-8")
+    except UnicodeDecodeError:
+        found = read(path, constructor_dict=classes, default_encoding="latin-1")
+    tables = {}
+    for name, v in found.items() if isinstance(found, dict) else [("", found)]:
+        if not isinstance(v, pd.DataFrame) and getattr(v, "ndim", 0) == 2:  # a plain matrix
+            names = v.coords[v.dims[1]].to_numpy() if hasattr(v, "coords") and v.dims[1] in v.coords else None
+            v = pd.DataFrame(np.asarray(v), columns=None if names is None else [str(c) for c in names])
+        if isinstance(v, pd.DataFrame):
+            tables[name] = v
     if wanted and wanted in tables:
         return tables[wanted].reset_index(drop=True)
     if not tables:
