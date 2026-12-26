@@ -71,7 +71,10 @@ jobs:
       - name: Build, smoke-test and verify the mounted app
         run: |
           python -m pip install uv
-          python tools/macos/build.py
+          # Upstream wheels can contain their own /Users/runner/ build paths.
+          # Give this build a distinct home so the bundle scan detects our own files.
+          build_home="$(mktemp -d "$RUNNER_TEMP/econoclast.XXXXXXXX")"
+          HOME="$build_home" python tools/macos/build.py
           cd dist
           image="Econoclast-${{ steps.package.outputs.version }}-arm64.dmg"
           shasum -a 256 "$image" > "$image.sha256"
