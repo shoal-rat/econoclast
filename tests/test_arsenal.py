@@ -95,6 +95,11 @@ def test_mille_viae_runs_and_records_wounds(armed):
     assert any(w.blade == "mille_viae" for w in case.wounds())
     bad = a.mille_viae({"data": "data/d.csv", "outcome": "nope", "treatment": "treat"})
     assert bad["ok"] is False
+    before = len(case.wounds())
+    case.update_meta(lang="zh")  # a Chinese report: the agent writes the finding itself
+    zh = a.mille_viae({"data": "data/d.csv", "outcome": "y", "treatment": "treat", "controls_pool": ["c1", "c2"],
+                       "controls_mode": "powerset", "preferred_sign": 1})
+    assert zh["findings"][0]["blade"] == "mille_viae" and "inflict_wound" in zh["record"] and len(case.wounds()) == before
 
 
 def test_plea_round_trip(armed):

@@ -26,7 +26,7 @@ own agent.
 | `paper_section(index)` | Scriptorium | one section's text |
 | `mark_target(claim, ...)` | Scriptorium | record the decree: the headline coefficient, table, design, sample, data availability, real title |
 | `verify_quote(quote)` | all | is this quote really in the paper? |
-| `abacus()` | Scriptorium | reported numbers that cannot all be true (stars vs coef/SE, p vs test statistic, bounded sample SD and equal-probability CARA lotteries for recognized layouts) |
+| `abacus(cells)` | Scriptorium | reported numbers that cannot all be true (stars vs coef/SE, p vs test statistic, bounded sample SD and equal-probability CARA lotteries for recognized layouts). Pass the cells you read, in any layout or language; without them it reads the page itself |
 | `table_constraints(...)` | Scriptorium | check rounded published moments against support and optional grid constraints, with conditional noise estimates |
 | `inspect_figure(...)` | Scriptorium | render or compare authorized pages and crops within this case |
 | `forensics_paper()` | Scriptorium | GRIM, caliper tests on p and t, p-curve, repeated estimates, terminal digits, abstract numbers absent from the body |
@@ -34,7 +34,7 @@ own agent.
 | `field_notes(...)` | Forum | the field brief: actors and incentives, claimed vs real mechanism, institutions, magnitudes, theory, rivals, sources |
 | `novacula(data, outcome, simple_terms, extra_terms)` | Forum | Occam's razor on the data: the plain model vs the paper's richer one (AIC, BIC, LR test, cross-validated RMSE) |
 | `search_literature(query)` | Forum, Palatium | OpenAlex, Semantic Scholar, arXiv, Crossref |
-| `check_references()` | Palatium | references that do not resolve in Crossref |
+| `check_references(references)` | Palatium | references that do not resolve in Crossref; pass the entries when the list is in another language |
 | `find_data_links()` | Horreum | Zenodo, Dataverse, openICPSR, OSF, GitHub and direct links in the text |
 | `fetch_dataset(url)` | Horreum | download and unpack a package (code included) |
 | `public_series(source, series)` | Horreum | FRED series and World Bank indicators, no key needed |
@@ -53,7 +53,7 @@ own agent.
 | `investigation_schema()` | all | what a wound can say about who did what, why, and how probable each explanation is |
 | `review_claim(...)` | Curia | quantitative, qualitative or mixed review, sources, adverse evidence and reconciliation |
 | `inflict_wound(blade, ...)` | all | record a finding; a quote or artifact that cannot be found is flagged and weighs less |
-| `parry(blade, note)` | all | record a line of attack the paper withstood |
+| `parry(blade, note)` | all | record a line of attack the paper withstood; several blades can share one call |
 | `plea(what, why, ...)` | all | ask the traveller for a file; waits for the answer |
 | `pronounce_verdict(...)` | Curia | the fraud ruling, a probability with its reason for each kind of fraud and for an honest mistake, the score and the seal; writes the PDF report and the Tabula |
 

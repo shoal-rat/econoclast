@@ -645,7 +645,8 @@ class Arsenal:
         png = plot_spec_curve(curve, str(out_dir / "spec_curve.png"), zh=self.case.meta().get("lang") == "zh")
         wounds = viae_wounds(result, artifact="out/viae.json")
         manifest = [dataset, artifact_ref(self.case.root, "out/viae.json")]
-        for w in wounds:
+        theirs = self.case.meta().get("lang") == "zh"  # the report is in Chinese: the agent writes these itself
+        for w in wounds if not theirs else []:
             w.data = {**w.data, "manifest": manifest, "version": self.case.meta().get("paper_version")}
             self._record(w, verified=True)
         summary = result["spec_curve"]["summary"]
@@ -661,10 +662,13 @@ class Arsenal:
                        design_checks=sorted(design), n_wounds=len(wounds))
         return {"ok": True, "summary": summary, "design_checks": _brief_design(design),
                 "plot": self._rel(Path(png)) if png else None,
-                "wounds_recorded": [w.title for w in wounds],
+                "wounds_recorded": [] if theirs else [w.title for w in wounds],
+                **({"findings": [{"blade": w.blade, "severity": w.severity, "title": w.title, "detail": w.detail} for w in wounds],
+                    "record": "Nothing is on record yet. inflict_wound what holds, in Chinese, with artifacts=[\"out/viae.json\"]."}
+                   if theirs and wounds else {}),
                 "next": "Compare the paper's road with its neighbours. When only that road works, the authors picked it."
                         + (" The wound above is yours to judge: when the paper itself admits this, record it again under the same "
-                           "title with a lower severity." if wounds else "")}
+                           "title with a lower severity." if wounds and not theirs else "")}
 
     def _evidence(self, paths: list[str] | None) -> tuple[list[dict], list[str]]:
         """The files that exist, with their sizes, and the names of those that do not."""

@@ -327,7 +327,7 @@ def write_pdf(d: dict, events: list[dict], path: Path, root: Path | None = None)
     sure = percent(ruling['confidence']) if ruling.get("confidence") is not None else ""
 
     # numbered references: the audited paper first, then the investigator's sources, then the methods in use
-    origin = str(d.get("paper_input") or "")
+    origin = str(d.get("paper_input") or "").split(" (a local file")[0]
     refs = [f"{name.rstrip('.')}. {origin}" if origin and origin != name else name, *_sources(d, events)]
     used = [k for k in _METHODS if any(c[0] == k for c in checks)]
     ran_curve = bool((d.get("viae") or {}).get("summary"))
