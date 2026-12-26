@@ -21,6 +21,7 @@ import numpy as np
 import pandas as pd
 
 from econoclast.formats import TABLES
+from econoclast.tesserae import matching
 from econoclast.viae import forensics, tampering
 from econoclast.viae.io import load_table
 
@@ -77,6 +78,20 @@ def type_over_a_total(d, rng):
     return d
 
 
+def second_survey(d, rng):
+    """Two honest halves of one file, and a "second survey" made of rows of the first: shuffled, stretched, shifted."""
+    order = rng.permutation(len(d))
+    mine, other = (d.iloc[i].reset_index(drop=True) for i in np.array_split(order, 2))
+    honest = matching.same_people(mine, other)
+    if honest is None:
+        return None
+    fake = other.iloc[rng.permutation(len(other))[:max(60, len(other) // 2)]].reset_index(drop=True).copy()
+    for c in fake.select_dtypes("number"):
+        x = fake[c].astype("Float64").astype("float64")
+        fake[c] = (x * rng.choice([1, 1, 1.1]) + rng.choice([0, 0, .15]) * float(np.nanstd(x))).round(3)
+    return honest["suspect"], bool((matching.same_people(fake, other) or {}).get("suspect"))
+
+
 FORGERIES = {"paste a block of rows": paste_a_block, "copy people": copy_people,
              "copy people and add noise": copy_people_and_add_noise,
              "copy people and shift the outcome": copy_people_and_shift_the_outcome, "type over a total": type_over_a_total}
@@ -104,6 +119,8 @@ def one(path: str) -> tuple[str, set | None, dict[str, bool]]:
                 fake = forge(d.copy(), np.random.default_rng(zlib.crc32(path.rsplit("/", 1)[-1].encode())))
                 if fake is not None:
                     caught[name] = bool(flags(fake) - found)
+            if halves := second_survey(d, np.random.default_rng(7)):
+                caught["halves"], caught["second survey"] = halves
         return path, found, caught
     except Exception:  # noqa: BLE001 - a file nobody can open, or one too slow to matter here
         return path, None, caught
@@ -127,3 +144,6 @@ if __name__ == "__main__":
     for name in FORGERIES:
         hits = [c[name] for _, _, c in read if name in c]
         print(f"  {name:36} {sum(hits):3} of {len(hits):3} ({sum(hits) / max(1, len(hits)):.0%})")
+    made, halves = ([c[k] for _, _, c in read if k in c] for k in ("second survey", "halves"))
+    print(f"  {'make a second survey from the first':36} {sum(made):3} of {len(made):3} ({sum(made) / max(1, len(made)):.0%})")
+    print(f"  (two honest halves of a file taken for copies: {sum(halves)} of {len(halves)})")
