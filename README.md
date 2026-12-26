@@ -76,7 +76,7 @@ python -m pip install -e .
 econoclast doctor
 ```
 
-Run `econoclast` to open the desktop app. On Apple silicon with macOS 14+, you can also install the [latest packaged release](https://github.com/shoal-rat/econoclast/releases/latest). The DMG is ad-hoc signed and unnotarized. This README describes the source checkout, which may be ahead of the release.
+Run `econoclast` to open the desktop app. On Apple silicon with macOS 14+, you can also install the [stable release](https://github.com/shoal-rat/econoclast/releases/latest) or choose a [preview by commit](https://github.com/shoal-rat/econoclast/releases). Each build includes a DMG and its SHA-256 checksum. The app is ad-hoc signed. The disk image is unsigned and neither is notarized. See [builds and releases](docs/releases.md).
 
 **Try it locally.** Place papers in a flat directory named `papers`. Screening checks reported numbers without a model, network access, score or verdict.
 

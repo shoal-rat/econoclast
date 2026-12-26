@@ -1,13 +1,19 @@
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -17,15 +23,191 @@ jobs:
           - os: macos-latest
             python-version: "3.12"
     steps:
-      - uses: actions/checkout@v4
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      - name: Install
-        run: pip install -e ".[dev]"
-      - name: Lint
-        run: ruff check src tests tools
-      - name: Test
-        run: pytest -q
+      - run: python -m pip install -e ".[dev,pdf]"
+      - run: ruff check src tests tools
+      - run: pytest -q
+      - name: Desktop progress and report rendering
+        if: runner.os == 'Linux' && matrix.python-version == '3.12'
+        run: node --test tests/test_ui_progress.mjs
+
+  build:
+    name: macOS arm64 DMG
+    runs-on: macos-15
+    timeout-minutes: 35
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Check platform, package version and release tag
+        id: package
+        run: |
+          test "$(uname -m)" = arm64
+          python - <<'PY'
+          import os, re, tomllib
+          from pathlib import Path
+          v = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+          if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", v):
+              raise SystemExit("Expected a numeric MAJOR.MINOR.PATCH package version")
+          if f'__version__ = "{v}"' not in Path("src/econoclast/version.py").read_text().splitlines():
+              raise SystemExit("Package and application versions differ")
+          if os.environ["GITHUB_REF_TYPE"] == "tag" and os.environ["GITHUB_REF_NAME"] != "v" + v:
+              raise SystemExit("Tag does not match package version")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"version={v}", file=out)
+          PY
+      - name: Build, smoke-test and verify the mounted app
+        run: |
+          python -m pip install uv
+          python tools/macos/build.py
+          cd dist
+          image="Econoclast-${{ steps.package.outputs.version }}-arm64.dmg"
+          shasum -a 256 "$image" > "$image.sha256"
+          shasum -a 256 -c "$image.sha256"
+      - name: Stage only the distribution pair
+        if: github.event_name != 'pull_request'
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: macos-arm64-${{ github.run_attempt }}
+          path: |
+            dist/Econoclast-${{ steps.package.outputs.version }}-arm64.dmg
+            dist/Econoclast-${{ steps.package.outputs.version }}-arm64.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    name: Publish macOS release
+    needs: [test, build]
+    if: >-
+      github.repository == 'shoal-rat/econoclast' &&
+      github.event_name != 'pull_request' &&
+      (github.ref == 'refs/heads/main' || github.ref == format('refs/tags/v{0}', needs.build.outputs.version))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      # No checkout, installers or execution of downloaded content in the write job.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: assets
+      - name: Publish once per tag, resume this commit's draft if interrupted
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const hash = data => require('node:crypto').createHash('sha256').update(data).digest('hex');
+            const {repo, sha, ref} = context;
+            const {git, repos} = github.rest;
+            const version = process.env.VERSION;
+            if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid version');
+            const file = 'Econoclast-' + version + '-arm64.dmg';
+            const check = file + '.sha256';
+            const dmg = fs.readFileSync('assets/' + file);
+            const checksum = digest => Buffer.from(digest + '  ' + file + '\n');
+            const digest = hash(dmg);
+            if (!dmg.length || !fs.readFileSync('assets/' + check).equals(checksum(digest))) {
+              throw Error('Invalid DMG or checksum');
+            }
+            const stable = 'v' + version;
+            if (ref !== 'refs/heads/main') {
+              if (ref !== 'refs/tags/' + stable) throw Error('Unexpected release ref');
+              const cmp = await repos.compareCommitsWithBasehead({...repo, basehead: sha + '...main'});
+              if (cmp.data.behind_by !== 0) throw Error('Tag commit must be on main');
+            }
+            async function target(tag) {
+              let obj;
+              try {
+                obj = (await git.getRef({...repo, ref: 'tags/' + tag})).data.object;
+              } catch (e) {
+                if (e.status === 404) return null;
+                throw e;
+              }
+              while (obj.type === 'tag') obj = (await git.getTag({...repo, tag_sha: obj.sha})).data.object;
+              if (obj.type !== 'commit') throw Error('Expected a commit tag');
+              return obj.sha;
+            }
+            // Reserve the version atomically. Never move a tag, even on a manual rerun.
+            async function reserve(tag) {
+              const before = await target(tag);
+              if (before) return before;
+              try {
+                await git.createRef({...repo, ref: 'refs/tags/' + tag, sha});
+                return sha;
+              } catch (e) {
+                if (e.status !== 422) throw e;
+                const current = await target(tag);
+                if (!current) throw e;
+                return current;
+              }
+            }
+            const preview = (await reserve(stable)) !== sha;
+            if (preview && ref !== 'refs/heads/main') throw Error('Stable tag moved');
+            const tag = preview ? stable + '-pre.' + sha : stable;
+            if (preview && (await reserve(tag)) !== sha) throw Error('Preview tag conflict');
+            const marker = '<!-- econoclast ' + sha + ' -->';
+            let release;
+            try {
+              release = (await repos.getReleaseByTag({...repo, tag})).data;
+            } catch (e) {
+              if (e.status !== 404) throw e;
+              for await (const page of github.paginate.iterator(repos.listReleases, {...repo, per_page: 100})) {
+                release = page.data.find(r => r.tag_name === tag);
+                if (release) break;
+              }
+            }
+            if (release && !release.draft) {
+              core.info('Already published, leaving assets intact: ' + release.html_url);
+              return;
+            }
+            if (release && !release.body?.includes(marker)) throw Error('Unrelated draft for ' + tag);
+            if (!release) {
+              release = (await repos.createRelease({...repo, tag_name: tag, target_commitish: sha,
+                name: 'Econoclast ' + (preview ? version + ' preview · ' + sha.slice(0,12) : stable),
+                draft: true, prerelease: preview,
+                body: [marker, 'Apple silicon · macOS 14+ · commit ' + sha,
+                  'Ad-hoc signed app, unsigned disk image. Neither is notarized by Apple.',
+                  'Download both assets into one directory and run \x60shasum -a 256 -c ' + check + '\x60.'].join('\n\n')
+              })).data;
+            }
+            const id = { ...repo, release_id: release.id };
+            if (release.assets.some(a => ![file, check].includes(a.name))) throw Error('Unexpected draft asset');
+            async function upload(name, data) {
+              const asset = release.assets.find(a => a.name === name) ??
+                (await repos.uploadReleaseAsset({...id, name, data})).data;
+              if (asset.state !== 'uploaded' || !/^sha256:[a-f0-9]{64}$/.test(asset.digest)) {
+                throw Error('Incomplete upload: ' + name);
+              }
+              return asset.digest.slice(7);
+            }
+            // A rebuild can differ byte-for-byte. Pair a resumed upload with its original digest.
+            const original = release.assets.some(a => a.name === file);
+            const stored = await upload(file, dmg);
+            if (!original && stored !== digest) throw Error('Upload digest mismatch');
+            const text = checksum(stored);
+            if (await upload(check, text) !== hash(text)) throw Error('Wrong checksum in draft');
+            if (await target(tag) !== sha) throw Error('Tag changed during upload');
+            const result = await repos.updateRelease({...id, draft: false, prerelease: preview,
+              make_latest: preview ? 'false' : 'legacy'});
+            core.info('Published ' + result.data.html_url);

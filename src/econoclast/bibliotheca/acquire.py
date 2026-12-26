@@ -127,7 +127,7 @@ def _save_and_maybe_unzip(content: bytes, dest: Path, name: str) -> list[Path]:
                     continue
                 target = (root / member.filename).resolve()
                 if not target.is_relative_to(root):
-                    raise ValueError("Archive entry outside package")
+                    continue  # Keep valid members of a mixed archive.
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(member) as src, open(target, "wb") as dst:
                     dst.write(src.read())

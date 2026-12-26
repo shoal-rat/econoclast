@@ -80,7 +80,7 @@ python -m pip install -e .
 econoclast doctor
 ```
 
-运行 `econoclast` 即可打开桌面应用。使用 Apple 芯片和 macOS 14 及以上系统，也可以从[发行页](https://github.com/shoal-rat/econoclast/releases/latest)下载 DMG。应用采用临时签名，未经 Apple 公证。本文介绍当前源码，已发布的安装包可能尚未包含部分功能。
+运行 `econoclast` 即可打开桌面应用。使用 Apple 芯片和 macOS 14 及以上系统，也可以从[正式版](https://github.com/shoal-rat/econoclast/releases/latest)或[按提交号标记的预览版](https://github.com/shoal-rat/econoclast/releases)下载 DMG 和 SHA-256 校验文件。应用采用临时签名，磁盘映像未签名，两者均未经 Apple 公证。详见[构建和发布说明](docs/releases.md)。
 
 **先做一次本地初筛。** 将论文放在同一层级的 `papers` 目录里。初筛会检查文中可提取的数字，全程离线，无需模型账号，不生成评分或裁决。
 

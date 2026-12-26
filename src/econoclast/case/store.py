@@ -24,7 +24,7 @@ try:
 except ImportError:  # Windows: appends of one short line are atomic enough there
     fcntl = None  # type: ignore[assignment]
 
-SUBDIRS = ("paper", "data", "code", "out", "offerings")
+SUBDIRS = ("paper", "data", "code", "notes", "out", "offerings")
 
 
 def home() -> Path:
