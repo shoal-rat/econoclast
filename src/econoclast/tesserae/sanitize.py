@@ -70,28 +70,47 @@ def blind_identities(text: str) -> str:
     return text
 
 
-_NORM = re.compile(r"[^a-z0-9 ]+")
-
-
 def normalize_for_match(text: str) -> str:
-    """Lowercase, drop punctuation, collapse whitespace — for quote matching."""
-    return re.sub(r"\s+", " ", _NORM.sub(" ", text.lower())).strip()
+    """Ignore layout whitespace only. Case, Unicode, signs and decimals carry meaning."""
+    return " ".join(text.split())
+
+
+def locate_quote(text: str, quote: str) -> dict:
+    """Locate a unique continuous quotation in extracted text, never a partial paraphrase.
+
+    Offsets are zero-based and end-exclusive, lines one-based. A match establishes
+    occurrence only. Its interpretation still needs the surrounding passage.
+    """
+    q = normalize_for_match(quote)
+    if sum(c.isalnum() for c in q) < 12:
+        return {"found": False, "reason": "too_short"}
+    pattern = r"\s+".join(re.escape(word) for word in q.split())
+    # Don't match the suffix of a word or silently remove a number's minus sign,
+    # decimal places or percent unit. CJK clauses need no separating spaces.
+    if q[0].isascii() and q[0].isalnum():
+        pattern = r"(?<![A-Za-z0-9_])" + pattern
+    if q[0].isdigit():
+        pattern = r"(?<![.,+\-−])" + pattern
+    if q[-1].isascii() and q[-1].isalnum():
+        pattern += r"(?![A-Za-z0-9_])"
+    if q[-1].isdigit():
+        pattern += r"(?![.,]\d|[%‰])"
+    matches = re.finditer(pattern, text)
+    first = next(matches, None)
+    if first is None:
+        return {"found": False, "reason": "not_found", "matches": 0}
+    count = 1 + sum(1 for _ in matches)
+    if count > 1:
+        return {"found": False, "reason": "ambiguous", "matches": count}
+    start, end = first.span()
+    line = 1 + text.count("\n", 0, start)
+    return {
+        "found": True, "reason": "matched", "matches": 1,
+        "start_char": start, "end_char": end,
+        "line": line, "end_line": line + text.count("\n", start, end),
+    }
 
 
 def quote_supported(paper_norm: str, quote: str) -> bool:
-    """Mechanical grounding gate: does ``quote`` actually appear in the paper?
-
-    The LLM contract demands a verbatim quote; this verifies it so hallucinated
-    or paraphrased "evidence" can be down-weighted. Short quotes (<12 norm chars)
-    are not penalised — too little to verify either way.
-    """
-    q = normalize_for_match(quote)
-    if len(q) < 12:
-        return True
-    if q in paper_norm:
-        return True
-    # Allow minor paraphrase: any 40-char window of the quote present verbatim.
-    for i in range(0, max(1, len(q) - 40), 20):
-        if q[i:i + 40] in paper_norm:
-            return True
-    return False
+    """Compatibility entry point for callers that already normalized the manuscript."""
+    return locate_quote(paper_norm, quote)["found"]

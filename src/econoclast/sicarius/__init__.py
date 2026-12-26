@@ -7,7 +7,7 @@ The hunt launches the agent CLI inside the case folder with:
 - Econoclast's arsenal MCP server bound to this case, the Playwright MCP (a real
   browser for blocked downloads), and any extra MCP servers from the config, on top of
   the user's own MCP servers;
-- for Claude Code, a ``conspirator`` subagent it may fan out to.
+- native reviewers where available, with one lead responsible for recording findings.
 
 It reads the agent's JSON stream line by line and appends every event to the case log,
 which is what the app's stage animates. Closing the hunt always leaves a status, and a
@@ -32,14 +32,39 @@ import sys
 import threading
 import time
 
-from econoclast.arsenal.doctrine import CONSPIRATOR_PROMPT, brief, doctrine, resume_brief
+from econoclast.arsenal.doctrine import (
+    CONSPIRATOR_PROMPT,
+    FINDING_RULES,
+    INVESTIGATION_DIRECTIVE,
+    brief,
+    doctrine,
+    resume_brief,
+)
 from econoclast.case.store import Case, home
-from econoclast.config import Settings
+from econoclast.config import _PROJECT_CONFIG, Settings, project_config
 from econoclast.log import get_logger
 from econoclast.sicarius.region import RegionGuard, lookup_country, region_name
 from econoclast.sicarius.streams import ClaudeStream, CodexStream
 
 log = get_logger("sicarius")
+
+
+# Supplied files and web research share a case-local workspace.
+_CASE_TOOLS = ("proclaim", "read_paper", "paper_section", "mark_target", "verify_quote", "abacus",
+               "table_constraints", "inspect_figure",
+               "field_notes", "forensics_paper", "compare_versions", "reproduce", "investigation_schema",
+               "review_claim", "inflict_wound", "parry", "pronounce_verdict")
+
+
+_RESEARCH_TOOLS = ("fetch_paper", "find_data_links", "search_literature", "check_references",
+                   "fetch_dataset", "public_series", "inspect_dataset", "forensics_data",
+                   "prepare_environment", "run_submission")
+
+
+# Explicit turn metadata only. Auxiliary service calls can use other models.
+_TURN = re.compile(r'^\S+Z\s+INFO\s+session_loop\{[^\n]{0,800}?otel\.name="session_task\.turn"'
+                   r'[^}\n]{0,200}?\bmodel=([\w.-]+) codex\.turn\.reasoning_effort=([\w-]+)\b')
+_ACCOUNT = re.compile(r'\buser\.(email|account_id)=(?:"[^"\n]*"|[^\s]+)')
 
 
 class NoAgent(RuntimeError):
@@ -50,6 +75,8 @@ class NoAgent(RuntimeError):
 # Connection trouble comes before "refused" (a dead local proxy says "connection refused"), and a rate
 # limit is network weather, while a usage limit waits for the traveller.
 _FAILURES = (
+    ("model_unavailable", re.compile(r"model_not_in_accessible_catalog|model_not_found|"
+                                     r"model is not supported when using Codex|unsupported_value.*reasoning", re.I)),
     ("auth", re.compile(r"invalid api key|/login|not logged in|log ?in again|authenticat|unauthori[sz]ed|"
                         r"\b401\b|oauth token", re.I)),
     ("limit", re.compile(r"usage limit|usage_limit|hit your (?:usage )?limit|\d+-hour limit|weekly limit|"
@@ -79,12 +106,21 @@ class Hunt:
         self.case = case
         self.settings = settings or Settings.load()
         meta = case.meta()
+        self.research = bool(meta.get("astra_max") and meta.get("research"))
+        if meta.get("astra_max"):
+            self.settings = self.settings.astra_max()
+            if meta.get("batch_jobs", 1) > 1:
+                self.settings.subagents = False
+        if meta.get("screen_only") or meta.get("status") == "screened":
+            raise NoAgent("A local screen cannot be resumed as an agent run. Start a separate case.")
         # A resumed hunt goes back to the agent that holds its session.
         picked = self.settings.pick_backend(meta.get("backend_used") or meta.get("backend") or None)
         if picked is None:
-            raise NoAgent("Econoclast runs on Claude Code or Codex, and neither `claude` nor `codex` was "
-                          "found. Install one, log in, and try again.")
+            raise NoAgent("The selected backend is unavailable. Check the Claude Code or Codex CLI path "
+                          "and provider settings. No case was sent.")
         self.label, self.binary = picked
+        if self.settings.case_materials_only and (self.label != "codex" or self.settings.permissions != "guarded"):
+            raise NoAgent("Supplied materials mode requires Codex and guarded permissions.")
         self.proc: subprocess.Popen | None = None
         self.aborted = False
         self.thread: threading.Thread | None = None
@@ -106,6 +142,9 @@ class Hunt:
                 "env": {"ECONOCLAST_HOME": str(home()), "PYTHONUNBUFFERED": "1"},
             }
         }
+        if self.settings.case_materials_only:
+            servers["arsenal"]["env"].update(ECONOCLAST_CASE_MATERIALS="1", ECONOCLAST_GROBID_URL="")
+            return servers
         npx = shutil.which("npx")
         if self.settings.browser_mcp and npx:
             servers["playwright"] = {
@@ -116,16 +155,41 @@ class Hunt:
         servers.update(self.settings.extra_mcp or {})
         return servers
 
+    def _review_orders(self) -> str:
+        if not self.settings.subagents:
+            return "Use review_claim with review_mode='single'. Test the strongest rival."
+        native = "native Codex subagents" if self.label == "codex" else "two conspirator agents"
+        return f"""## Independent review protocol
+Give {native} the same claim in separate contexts. Collect independent judgments in parallel.
+- investigator: {INVESTIGATION_DIRECTIVE} Test fabrication, alteration and hidden results.
+- challenger: independently reconstruct the result and test both the allegation and the rival account.
+Use review_claim with review_mode='parallel', reviews (role, finding, basis) and reconciliation.
+If dispatch fails, finish locally with review_mode='unavailable'."""
+
+    def _access(self) -> str:
+        if self.research:
+            return ("\n\nSearch the web for primary records and missing results. Use fetch_paper for public papers. "
+                    "Download research materials via fetch_dataset and public_series. "
+                    "Use prepare_environment for dependencies. Use run_submission for submitted programs, "
+                    "including downloaded packages, and for conversion scripts in code/. Select inputs from "
+                    "this case. Script execution is offline. Compare results with an independent reconstruction.")
+        if self.settings.case_materials_only:
+            return "\n\nSupplied materials only. Distinguish what you recognized from what you discovered."
+        return ""
+
     def _texts(self) -> tuple[str, str]:
         meta = self.case.meta()
         lang = meta.get("lang", "en")
         offerings = sorted(p.name for p in self.case.path("offerings").glob("*")
-                           if p.is_file() and not p.name.endswith(".json"))
-        subagents = self.label == "claude" and self.settings.subagents
-        doc = doctrine(lang=lang, minutes=self.settings.time_limit_min, has_subagents=subagents)
+                           if p.is_file() or p.is_dir())
+        doc = doctrine(lang=lang, minutes=self.settings.time_limit_min, has_subagents=self.settings.subagents)
+        doc += "\n\n" + self._review_orders()
         br = brief(paper=meta.get("paper_input", ""), data=meta.get("data_input", ""),
                    claim=meta.get("claim", ""), depth=meta.get("depth", "thorough"), offerings=offerings)
-        self.case.path("MANDATE.md").write_text(doc + "\n\n# This case\n\n" + br + "\n", encoding="utf-8")
+        doc += self._access()
+        mandate = self.case.path("MANDATE.md")
+        if not mandate.exists():
+            mandate.write_text(doc + "\n\n# This case\n\n" + br + "\n", encoding="utf-8")
         return doc, br
 
     def command(self, *, session: str | None = None, prompt: str | None = None) -> tuple[list[str], str, dict[str, str]]:
@@ -134,6 +198,7 @@ class Hunt:
         doc, br = self._texts()
         servers = self._mcp_servers()
         env = {**os.environ, "ECONOCLAST_HOME": str(home()), "ECONOCLAST_CASE": str(self.case.root)}
+        env.pop(_PROJECT_CONFIG, None)
         full = self.settings.permissions == "full"
         from econoclast import fabrica
 
@@ -153,9 +218,11 @@ class Hunt:
                 cmd += ["--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed)]
             if self.settings.subagents:
                 cmd += ["--agents", json.dumps({"conspirator": {
-                    "description": "A second assassin for one blade or one data hunt on this paper; records "
-                                   "wounds and parries with the arsenal tools.",
+                    "description": "Independent investigator or challenger.",
+                    "tools": ["Read", "Glob", "Grep"],
                     "prompt": CONSPIRATOR_PROMPT}})]
+            else:
+                cmd += ["--disallowedTools", "Task,Agent"]
             if self.settings.model:
                 cmd += ["--model", self.settings.model]
             if session:
@@ -174,9 +241,12 @@ class Hunt:
             cmd = [self.binary, "exec", "resume", session, "--json", "--skip-git-repo-check"]
         else:
             cmd = [self.binary, "exec", "--json", "--skip-git-repo-check", "-C", str(self.case.root),
-                   "--add-dir", workshop]
+                   *(["--add-dir", workshop] if not self.settings.case_materials_only else [])]
         if full:
             cmd += ["--dangerously-bypass-approvals-and-sandbox"]
+        elif self.settings.case_materials_only:
+            cmd += (["-c", 'sandbox_mode="workspace-write"'] if session else ["-s", "workspace-write"])
+            cmd += ["-c", 'approval_policy="never"']
         elif session:
             cmd += ["-c", 'sandbox_mode="workspace-write"', "-c", "sandbox_workspace_write.network_access=true",
                     "-c", f"sandbox_workspace_write.writable_roots={json.dumps([workshop])}",
@@ -184,7 +254,17 @@ class Hunt:
         else:
             cmd += ["-s", "workspace-write", "-c", "sandbox_workspace_write.network_access=true",
                     "-c", 'approval_policy="never"']
-        cmd += ["-c", 'web_search="live"']
+        if self.settings.case_materials_only:
+            enabled = _CASE_TOOLS + (_RESEARCH_TOOLS if self.research else ())
+            search = "live" if self.research else "disabled"
+            cmd += ["-c", f'web_search="{search}"', "-c", "features.apps=false",
+                    "-c", "sandbox_workspace_write.network_access=false",
+                    "-c", "sandbox_workspace_write.writable_roots=[]",
+                    "-c", f"mcp_servers.arsenal.enabled_tools={json.dumps(enabled)}"]
+            for tool in _CASE_TOOLS:
+                cmd += ["-c", f'mcp_servers.arsenal.tools.{tool}.approval_mode="approve"']
+        else:
+            cmd += ["-c", 'web_search="live"']
         for name, spec in servers.items():
             key = f"mcp_servers.{name}"
             cmd += ["-c", f"{key}.command={json.dumps(spec['command'])}",
@@ -194,10 +274,17 @@ class Hunt:
                 cmd += ["-c", f"{key}.env.{k}={json.dumps(v)}"]
         if self.settings.model:
             cmd += ["-m", self.settings.model]
+        if self.settings.codex_reasoning_effort:
+            cmd += ["-c", f"model_reasoning_effort={json.dumps(self.settings.codex_reasoning_effort)}"]
         cmd += list(self.settings.backend_args)
+        if not self.settings.subagents:
+            cmd += ["-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"]
         cmd += ["-"]
         if session:
-            return cmd, prompt or br, env
+            # Existing case files preserve their original instructions. Refresh the live rules on resume.
+            reminder = "" if self.settings.subagents else INVESTIGATION_DIRECTIVE + "\n"
+            refresh = reminder + FINDING_RULES + "\n\n" + self._review_orders() + self._access()
+            return cmd, (prompt or br) + "\n\n" + refresh, env
         return cmd, doc + "\n\n# This case\n\n" + br + (f"\n\n{prompt}" if prompt else ""), env
 
     def _budget_ms(self) -> int:
@@ -221,22 +308,36 @@ class Hunt:
         self._frozen_total, self._timed_out = 0.0, False
         prompt: str | None = None
         session: str | None = None
+        # These are requests. A missing model in the agent stream stays unknown.
+        requested = {
+            "requested_model": self.settings.model or None,
+            "case_materials_only": self.settings.case_materials_only,
+            "agent_binary": self.binary,
+            "requested_reasoning_effort": (self.settings.codex_reasoning_effort or None)
+            if self.label == "codex" else None,
+            "review_mode": "native_if_available" if self.settings.subagents else "single",
+        }
+        if not resume and not meta.get("started") and self.label == "codex" and self.settings.model == "gpt-6.3-astra":
+            requested["audit_protocol"] = "adaptive_v1"
+        case.update_meta(**requested)
         if resume:
             restored = self._unpack()
             session = case.meta().get("session_id")
             case.update_meta(status="running", backend_used=self.label, attempt=attempt, failure=None, error=None,
                              resumable=None, paused=None)
-            case.emit("case.resumed", reason=resume, attempt=attempt, backend=self.label, restored=restored)
+            case.emit("case.resumed", reason=resume, attempt=attempt, backend=self.label, restored=restored, **requested)
             prompt = resume_brief(case, reason=resume, backend=self.label)
         else:
             meta = case.update_meta(status="running", backend_used=self.label, started=time.time(), attempt=attempt)
             case.emit("case.opened", backend=self.label, paper=meta.get("paper_input"), lang=meta.get("lang"),
-                      depth=meta.get("depth"), claim=meta.get("claim"))
+                      depth=meta.get("depth"), claim=meta.get("claim"), **requested)
         retries, nudges, fresh = 0, 0, False
         backoff = list(self.settings.resume_backoff) or [30]
         while True:
             rc, err_tail, failure, announced, errors = self._attempt(session, prompt)
             if self.aborted or failure is None:
+                break
+            if failure in ("model_unavailable", "tool_permission"):
                 break
             if session and announced is None and rc != 0 and not fresh:
                 failure = "lost_session"  # the agent no longer has that session: start over from the case files
@@ -258,7 +359,7 @@ class Hunt:
             attempt += 1
             session = session if failure == "lost_session" else (case.meta().get("session_id") or session)
             case.update_meta(attempt=attempt)
-            case.emit("case.resumed", reason=failure, attempt=attempt, backend=self.label, restored=0)
+            case.emit("case.resumed", reason=failure, attempt=attempt, backend=self.label, restored=0, **requested)
             prompt = resume_brief(case, reason=failure, backend=self.label)
         return self._close(rc, err_tail, failure, errors)
 
@@ -267,6 +368,7 @@ class Hunt:
         """One run of the agent CLI. Returns its exit code, the stderr tail, why it ended without a verdict
         (None when the verdict is in), the session it announced (None if none), and its error messages."""
         case = self.case
+        meta_start = time.time()
         if not self._await_safe_region():
             return 143, [], "aborted", None, []
         cmd, stdin_text, env = self.command(session=session, prompt=prompt)
@@ -323,6 +425,9 @@ class Hunt:
         time.sleep(0.05)  # let the stderr reader catch the last lines
         if case.verdict() is not None:
             return rc, err_tail, None, announced, errors
+        if any(e.get("kind") == "tool.blocked" for e in case.events()
+               if e.get("ts", 0) >= meta_start):
+            return rc, err_tail, "tool_permission", announced, errors
         text = "\n".join(errors[-3:] + err_tail[-15:])
         return rc, err_tail, classify(text, rc), announced, errors
 
@@ -352,7 +457,7 @@ class Hunt:
         if status == "failed":
             error = "\n".join(errors[-2:]) if errors else _tail_lines(err_tail, 1500)
             error = error or f"the agent exited with code {rc} before the verdict"
-            if case.wounds():  # leave a provisional report behind
+            if case.wounds() or case.meta().get("audit_protocol") == "adaptive_v1":
                 from econoclast.case.tabula import write_tabula
 
                 write_tabula(case)
@@ -384,8 +489,15 @@ class Hunt:
 
     def _drain_stderr(self, tail: list[str]) -> None:
         assert self.proc and self.proc.stderr
+        observed = set()
         with open(self.case.path("agent.stderr.log"), "a", encoding="utf-8") as fh:
             for line in self.proc.stderr:
+                if self.label == "codex":
+                    line = _ACCOUNT.sub(r"user.\1=[redacted]", line)
+                    turn = _TURN.match(line)
+                    if turn and turn.groups() not in observed:
+                        observed.add(turn.groups())
+                        self.case.update_meta(cli_turns=[{"model": m, "effort": e} for m, e in sorted(observed)])
                 fh.write(line)
                 tail.append(line.rstrip())
                 del tail[:-40]
@@ -543,11 +655,17 @@ def launch_detached(case: Case, *, resume: bool = False) -> int:
     ``resume`` takes up a stopped hunt where it ended."""
     log_path = case.path("runner.log")
     args = ["hunt", "--case", str(case.root)] + (["--resume"] if resume else [])
-    with open(log_path, "a", encoding="utf-8") as fh:
-        proc = subprocess.Popen(_self_cmd(*args),
-                                stdin=subprocess.DEVNULL, stdout=fh, stderr=fh, cwd=str(case.root),
-                                start_new_session=True, env={**os.environ, "ECONOCLAST_HOME": str(home())})
-    case.update_meta(runner_pid=proc.pid, status="starting")
+    env = {**os.environ, "ECONOCLAST_HOME": str(home()), _PROJECT_CONFIG: str(project_config() or "")}
+    # A fast child can close the case before Popen returns. Only set its pid afterwards.
+    case.update_meta(status="starting", runner_pid=None, claimed=time.time())
+    try:
+        with open(log_path, "a", encoding="utf-8") as fh:
+            proc = subprocess.Popen(_self_cmd(*args), stdin=subprocess.DEVNULL, stdout=fh, stderr=fh,
+                                    cwd=str(case.root), start_new_session=True, env=env)
+    except OSError:
+        case.update_meta(status="failed", failure="launch", resumable=True)
+        raise
+    case.update_meta(runner_pid=proc.pid)
     return proc.pid
 
 

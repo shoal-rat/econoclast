@@ -117,6 +117,7 @@ def _settings(binary) -> Settings:
     s.codex_binary = "/nonexistent/codex"
     s.browser_mcp = False
     s.backend = "claude"
+    s.region_guard = False  # direct Settings() bypasses the fixture’s environment override
     return s
 
 
@@ -149,7 +150,8 @@ def test_codex_command_wiring(tmp_path):
     assert cmd[:3] == [str(fake), "exec", "--json"] and cmd[-1] == "-"
     assert "--dangerously-bypass-approvals-and-sandbox" in cmd
     assert any(c.startswith("mcp_servers.arsenal.args=") for c in cmd)
-    assert "# You are the Sicarius" in stdin and "The decree to test: p" in stdin
+    assert "# Econoclast · private research audit" in stdin and "The decree to test: p" in stdin
+    assert "review_claim" in stdin and "pronounce_verdict" in stdin
 
 
 def test_reap_orphans_marks_dead_runs():

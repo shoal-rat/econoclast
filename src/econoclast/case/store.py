@@ -59,7 +59,7 @@ class Case:
         if not hint and paper:
             hint = re.sub(r"^https?://(www\.)?", "", paper).split("/")[0]
         case = cls(cases_root() / new_case_id(hint))
-        case.root.mkdir(parents=True, exist_ok=False)
+        case.root.mkdir(mode=0o700, parents=True, exist_ok=False)
         for d in SUBDIRS:
             (case.root / d).mkdir()
         case.write_meta({
@@ -78,7 +78,11 @@ class Case:
 
     @classmethod
     def load(cls, case_id: str) -> Case:
+        if not case_id or case_id in {".", ".."} or Path(case_id).name != case_id:
+            raise ValueError("Invalid case ID")
         root = cases_root() / case_id
+        if root.is_symlink():
+            raise ValueError("Linked case folder")
         if not (root / "case.json").exists():
             raise FileNotFoundError(case_id)
         return cls(root)
@@ -114,7 +118,7 @@ class Case:
         Resume presses cannot start two runners."""
         with _locked(self.path(".meta.lock")):
             meta = self.meta()
-            if meta.get("status") in ("running", "starting"):
+            if meta.get("screen_only") or meta.get("status") in ("running", "starting", "screened"):
                 return False
             meta.update({"status": "starting", "claimed": time.time(), "runner_pid": None, **changes})
             self.write_meta(meta)
@@ -154,7 +158,9 @@ class Case:
 
     # -------------------------------------------------------- derived views
     def wounds(self) -> list[Wound]:
-        return [Wound.from_dict(e["wound"]) for e in self.events() if e.get("kind") == "wound"]
+        # Reassessing the same blade/title supersedes its provisional entry. The event log is immutable.
+        wounds = (Wound.from_dict(e["wound"]) for e in self.events() if e.get("kind") == "wound")
+        return list({w.id: w for w in wounds}.values())
 
     def parries(self) -> list[Parry]:
         return [Parry(**e["parry"]) for e in self.events() if e.get("kind") == "parry"]
@@ -162,9 +168,14 @@ class Case:
     def target(self) -> dict[str, Any]:
         """The decree under attack, as last reported by the Sicarius."""
         tgt: dict[str, Any] = {}
+        paper: dict[str, Any] = {}
         for e in self.events():
             if e.get("kind") == "intel" and e.get("about") in ("paper", "target"):
-                tgt.update({k: v for k, v in e.items() if k not in ("kind", "ts", "seq", "about")})
+                values = {k: v for k, v in e.items() if k not in ("kind", "ts", "seq", "about")}
+                if e["about"] == "paper":
+                    paper = tgt = values
+                else:
+                    tgt = {**paper, **values}
         return tgt
 
     def verdict(self) -> dict[str, Any] | None:
@@ -186,6 +197,7 @@ class Case:
             "backend": meta.get("backend_used") or meta.get("backend"),
             "score": (v.get("fragility") or {}).get("score"),
             "band": (v.get("fragility") or {}).get("band"),
+            "limited": bool((v.get("fragility") or {}).get("limited")),
         }
 
     # ------------------------------------------------------------ offerings

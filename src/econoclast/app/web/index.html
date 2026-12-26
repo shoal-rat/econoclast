@@ -77,7 +77,10 @@
           <div class="seg" id="seg-depth"></div>
         </details>
         <button type="submit" class="tessera" id="go" data-i18n="unleash">Unleash the Sicarius</button>
-        <button type="button" class="ghost" id="demo" data-i18n="demo">Watch a demonstration</button>
+        <div class="offer-links">
+          <button type="button" class="ghost" id="demo" data-i18n="demo">Watch a demonstration</button>
+          <button type="button" class="ghost" id="batch-open" data-i18n="batch" aria-haspopup="dialog">Batch review</button>
+        </div>
         <p class="note" id="offer-note"></p>
       </form>
       <div id="recent"></div>
@@ -86,6 +89,47 @@
     <section id="tabula"></section>
     <section id="archive"></section>
   </main>
+
+  <dialog id="batch" class="ansata" aria-labelledby="batch-title">
+    <div class="batch-head">
+      <h2 id="batch-title" data-i18n="batch">Batch review</h2>
+      <button type="button" class="ghost" id="batch-close" data-i18n="batch_close">Close</button>
+    </div>
+    <p id="batch-warning" data-i18n="batch_warning"></p>
+    <section id="batch-list" hidden>
+      <p id="batch-progress" role="status"></p>
+      <ol id="batch-rows"></ol>
+      <div class="batch-actions">
+        <button type="button" id="batch-pause" class="ghost" data-i18n="batch_pause" hidden></button>
+        <button type="button" id="batch-resume" class="ghost" data-i18n="batch_resume" hidden></button>
+        <button type="button" id="batch-new" class="ghost" data-i18n="batch_new" hidden></button>
+      </div>
+    </section>
+    <form id="batch-form" autocomplete="off" hidden>
+      <label class="field">
+        <span data-i18n="batch_label"></span>
+        <textarea id="batch-papers" rows="6" spellcheck="false" autocorrect="off" autocapitalize="off"
+          aria-describedby="batch-warning batch-options" data-i18n-ph="batch_ph"></textarea>
+      </label>
+      <div class="batch-modes">
+      <label><input id="batch-default" type="radio" name="batch-mode"> <span id="batch-options"></span></label>
+      <label><input id="batch-astra" type="radio" name="batch-mode"> <span data-i18n="batch_astra"></span></label>
+      <label><input id="batch-research" type="radio" name="batch-mode" checked> <span data-i18n="batch_research"></span></label>
+      <label><input id="batch-screen" type="radio" name="batch-mode"> <span data-i18n="local_screen"></span></label>
+      </div>
+      <fieldset id="batch-packages" hidden>
+        <legend data-i18n="batch_packages"></legend>
+        <small data-i18n="batch_folder_hint"></small>
+        <ol id="batch-folders"></ol>
+      </fieldset>
+      <div class="batch-actions">
+        <button type="button" class="ghost" id="batch-pick" data-i18n="batch_pick" hidden></button>
+        <button type="submit" class="tessera" id="batch-start" disabled></button>
+      </div>
+    </form>
+    <p class="note" role="alert" id="batch-error"></p>
+    <button type="button" class="ghost" id="batch-refresh" data-i18n="batch_refresh" hidden></button>
+  </dialog>
 
   <div id="plea" class="modal" hidden>
     <div class="ansata">

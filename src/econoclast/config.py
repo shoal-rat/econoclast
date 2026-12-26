@@ -5,7 +5,7 @@ Precedence (lowest to highest): built-in defaults -> ``~/.econoclast/config.yaml
 
 Econoclast is a native-agent tool. The Sicarius *is* Claude Code or Codex, run as a
 full autonomous agent with network access, a shell, a browser and Econoclast's own MCP
-arsenal. There is no API key to manage and no offline mode.
+arsenal. The separate local arithmetic screen uses no model.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -55,7 +55,7 @@ class Settings:
     permissions: str = "full"
     browser_mcp: bool = True  # attach the Playwright MCP so blocked downloads can be browsed
     extra_mcp: dict[str, Any] = field(default_factory=dict)  # more MCP servers for the agent
-    subagents: bool = True  # let Claude Code fan out conspirators (parallel subagents)
+    subagents: bool = True  # request read-only native reviewers where supported
     time_limit_min: int = 90
     pack_after: bool = True  # pack data, downloads and big outputs into the case vault when a hunt ends
     auto_resume: int = 3  # resume on its own after this many dropped connections / overloaded services
@@ -70,6 +70,8 @@ class Settings:
     contact_email: str | None = None
     literature: LiteratureConfig = field(default_factory=LiteratureConfig)
     raw: dict[str, Any] = field(default_factory=dict)
+    case_materials_only: bool = False  # Codex case workspace, with optional batch research
+    codex_reasoning_effort: str = ""  # optional, only passed to Codex
 
     @classmethod
     def load(cls, path: str | os.PathLike[str] | None = None) -> Settings:
@@ -91,7 +93,10 @@ class Settings:
             permissions=str(os.getenv("ECONOCLAST_PERMISSIONS") or data.get("permissions") or "full"),
             browser_mcp=bool(data.get("browser_mcp", True)),
             extra_mcp=dict(data.get("extra_mcp", {}) or {}),
-            subagents=bool(data.get("subagents", True)),
+            case_materials_only=data.get("case_materials_only") is True,
+            subagents=_flag(os.getenv("ECONOCLAST_SUBAGENTS"), data.get("subagents", True)),
+            codex_reasoning_effort=str(os.getenv("ECONOCLAST_CODEX_REASONING_EFFORT")
+                                       or data.get("codex_reasoning_effort") or "").strip().lower(),
             time_limit_min=int(data.get("time_limit_min", 90)),
             pack_after=bool(data.get("pack_after", True)),
             auto_resume=_int(data.get("auto_resume"), 3, "auto_resume"),
@@ -119,6 +124,15 @@ class Settings:
         return s
 
     # ----------------------------------------------------------- agents
+    def astra_max(self) -> Settings:
+        """Max profile for research and supplied-file reviews."""
+        binary = self.codex_binary
+        if binary == "codex" and _CODEX_FALLBACKS and os.access(_CODEX_FALLBACKS[0], os.X_OK):
+            binary = _CODEX_FALLBACKS[0]
+        return replace(self, backend="codex", model="gpt-6.3-astra", codex_reasoning_effort="max",
+                       codex_binary=binary, case_materials_only=True, permissions="guarded",
+                       browser_mcp=False, extra_mcp={}, backend_args=[])
+
     def claude_path(self) -> str | None:
         return _find(self.claude_binary, _CLAUDE_FALLBACKS)
 
@@ -126,9 +140,12 @@ class Settings:
         return _find(self.codex_binary, _CODEX_FALLBACKS)
 
     def pick_backend(self, prefer: str | None = None) -> tuple[str, str] | None:
-        """Return (label, binary path) for the agent to run, or None if neither exists."""
-        pref = (prefer or self.backend or "auto").lower()
-        order = {"claude": ["claude", "codex"], "codex": ["codex", "claude"]}.get(pref, ["claude", "codex"])
+        """Honor an explicit provider, including the one holding a resumed session."""
+        pref = (prefer or "auto").lower()
+        if pref == "auto":
+            pref = self.backend
+        # A missing requested CLI must not send a case to another provider.
+        order = [pref] if pref in ("claude", "codex") else ["claude", "codex"]
         for which in order:
             path = self.claude_path() if which == "claude" else self.codex_path()
             if path:
@@ -202,9 +219,22 @@ def _config_files(path: str | os.PathLike[str] | None) -> list[Path]:
     user = home() / "config.yaml"
     if user.exists():
         out.append(user)
-    for name in ("econoclast.yaml", "econoclast.yml"):
-        p = Path.cwd() / name
-        if p.exists():
-            out.append(p)
-            break
+    project = project_config()
+    if project is not None:
+        out.append(project)
     return out
+
+
+# A detached runner changes cwd to the case. Carry only the launcher's config choice
+# across that boundary, never discover a new config beside an untrusted case.
+_PROJECT_CONFIG = "_ECONOCLAST_PROJECT_CONFIG"
+
+
+def project_config() -> Path | None:
+    if _PROJECT_CONFIG in os.environ:
+        path = os.environ[_PROJECT_CONFIG]
+        return Path(path) if path and Path(path).is_file() else None
+    cwd = Path.cwd()
+    if (cwd / "case.json").is_file() or os.environ.get("ECONOCLAST_CASE"):
+        return None
+    return next((p for p in (cwd / "econoclast.yaml", cwd / "econoclast.yml") if p.is_file()), None)

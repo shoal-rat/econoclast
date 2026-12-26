@@ -3,6 +3,25 @@
 All notable changes to Econoclast are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); versioning is [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Review a folder, a list or a CSV as separate cases with a resumable queue, an offline numerical
+  screen and a batch index. The command line can run up to three Max cases concurrently.
+- Inspect figures and bounded statistics without access to individual records. Trace changes
+  across editions, evaluate competing explanations and quantify sensitivity to assumptions.
+- Compare a public survey calculation with Card and Krueger (1994) using the
+  [worked example](README.md#a-replication-in-numbers).
+- On macOS, prepare Python packages for one case and run selected submissions and data
+  conversions offline in an isolated working copy.
+
+### Changed
+- New standard audits request GPT-6.3-Astra Max with web research and downloads enabled.
+  Select `--no-research` for a supplied-materials review or `batch --screen` for local checks
+  without a model. Existing queues retain their settings.
+- Reports separate fragility, findings about conduct and responsibility. They record paths
+  and file sizes and do not detect later replacement of the original files.
+
 ## [2.1.0] - 2026-10-03 · Resume
 
 ### Added

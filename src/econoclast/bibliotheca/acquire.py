@@ -65,9 +65,9 @@ def _zenodo(client, rid: str, dest: Path) -> list[Path]:
     r.raise_for_status()
     files = r.json().get("files", [])
     out: list[Path] = []
-    # Prefer tabular files and archives; cap how many we pull.
+    # Fetch code and codebooks as well as tabular files.
     files.sort(key=lambda f: (0 if str(f.get("key", "")).lower().endswith(_TABULAR + (".zip",)) else 1))
-    for f in files[:6]:
+    for f in files:
         url = (f.get("links", {}) or {}).get("self") or f.get("links", {}).get("download")
         if url:
             out += _download_any(client, url, dest, name=f.get("key"))
@@ -107,20 +107,27 @@ def _download_any(client, url: str, dest: Path, name: str | None = None) -> list
 
 def _save_and_maybe_unzip(content: bytes, dest: Path, name: str) -> list[Path]:
     """Save a download; unpack archives whole (guarding against path traversal)."""
-    if name.lower().endswith(".zip") or content[:2] == b"PK":
+    name = Path(name).name
+    if name in {"", ".", ".."}:
+        raise ValueError("Invalid dataset file name")
+    # XLSX and ODS documents are themselves ZIP containers.
+    if name.lower().endswith(".zip") or (content[:2] == b"PK"
+                                         and not name.lower().endswith((".xlsx", ".xlsm", ".ods", ".npz", ".docx"))):
         try:
             zf = zipfile.ZipFile(io.BytesIO(content))
         except zipfile.BadZipFile:
             zf = None
         if zf is not None:
-            root = (dest / Path(name).stem).resolve()
+            root = (dest / (Path(name).stem + "-files")).resolve()
+            if not root.is_relative_to(dest.resolve()):
+                raise ValueError("Invalid package directory")
             extracted = []
             for member in zf.infolist():
                 if member.is_dir() or member.filename.startswith("__MACOSX"):
                     continue
                 target = (root / member.filename).resolve()
-                if not str(target).startswith(str(root)):
-                    continue  # zip-slip
+                if not target.is_relative_to(root):
+                    raise ValueError("Archive entry outside package")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with zf.open(member) as src, open(target, "wb") as dst:
                     dst.write(src.read())

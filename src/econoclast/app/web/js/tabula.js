@@ -2,16 +2,20 @@
 
 import { api } from "./bridge.js";
 import { escapeHtml } from "./director.js";
-import { bandFor, bandText, blurb, bladeName, getLang, getWorld, t } from "./i18n.js";
+import { bandFor, blurb, bladeName, getLang, getWorld, t } from "./i18n.js";
 import { md } from "./md.js";
 import { hash, paintScar } from "./stage.js";
-import { sevDots } from "./ui.js";
+import { scoreView, sevDots } from "./ui.js";
 
 export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo } = {}) {
-  const f = d.fragility || { score: 0 };
+  const f = d.fragility || {};
   const v = d.verdict || {};
-  const band = bandFor(f.score || 0);
   const meta = d.meta || {};
+  const screening = d.screen || meta.screen_only;
+  const pending = screening || d.audit?.provisional;
+  const { score, band, label } = scoreView(screening ? {} : f, d.audit);
+  const detail = band ? blurb(band) : f.limited && !d.audit?.provisional && !d.audit?.withdrawn
+    ? (getLang() === "zh" ? f.blurb_zh : f.blurb_en) : "";
   const wounds = d.wounds || [];
   const parries = d.parries || [];
   const dur = meta.ended && meta.started ? Math.round((meta.ended - meta.started) / 60) : null;
@@ -19,11 +23,11 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
   <div class="tab-grid">
     <div class="tab-side">
       <canvas id="tab-medal" width="720" height="720"></canvas>
-      <div class="tab-score"><div class="n">${Math.round(f.score || 0)}</div>
-        <div class="l">${band ? band.latin : ""}</div><div class="tr">${escapeHtml(bandText(band))}</div></div>
-      <div class="meta">${escapeHtml(blurb(band))}<br><br>
+      <div class="tab-score"><div class="n">${score === null ? "—" : Math.round(score)}</div>
+        <div class="l">${band ? band.latin : t("fragility")}</div><div class="tr">${escapeHtml(label)}</div></div>
+      <div class="meta">${detail ? escapeHtml(detail) + "<br><br>" : ""}
         ${escapeHtml(d.backend || "")}${dur ? ` · ${dur} min` : ""}${demo ? ` · ${t("demo_banner")}` : ""}<br>
-        ${wounds.length} ${t("wounds").toLowerCase()} · ${parries.length} ⛨</div>
+        ${pending ? "" : `${wounds.length} ${t("wounds").toLowerCase()} · ${parries.length} ⛨`}</div>
       <div class="btns">
         ${demo ? "" : `<button class="ghost" id="tb-html">${t("open_html")}</button>
         <button class="ghost" id="tb-folder">${t("reveal")}</button>`}
@@ -34,15 +38,18 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
     </div>
     <article class="tab-main">
       <h1>${escapeHtml(d.title || "")}</h1>
+      ${d.priority?.length ? '<aside class="audit-priority">' + evidenceList(d.priority) + '</aside>' : ""}
       ${v.headline ? `<p class="headline">${escapeHtml(v.headline)}</p>` : ""}
       ${v.assessment ? `<p>${escapeHtml(v.assessment)}</p>` : ""}
-      ${integrityPanel(f, wounds)}
+      ${band ? integrityPanel(f, wounds) : ""}
       ${d.target && d.target.claim ? `<h2>${t("the_decree")}</h2><p>${escapeHtml(d.target.claim)}</p>
         <p style="color:#7a6a58;font-size:15px">${[d.target.design, d.target.table, d.target.estimator, d.target.sample]
           .filter(Boolean).map(escapeHtml).join(" · ")}</p>` : ""}
       ${fieldSection(d.field)}
-      <h2>${t("w_title")} (${wounds.length})</h2>
-      ${wounds.length ? wounds.map(woundCard).join("") : `<p>${t("none_yet")}</p>`}
+      ${d.audit_lines?.length ? '<h2>' + (getLang() === "zh" ? "证据与复核" : "Evidence and review") +
+        '</h2>' + evidenceList(d.audit_lines) : ""}
+      ${pending ? "" : `<h2>${t("w_title")} (${wounds.length})</h2>
+        ${wounds.length ? wounds.map(woundCard).join("") : `<p>${t("none_yet")}</p>`}`}
       ${parries.length ? `<h2>${t("p_title")}</h2>${parries.map((p) =>
         `<div class="pcard"><b>${bladeName(p.blade).latin}</b>${escapeHtml(p.note)}</div>`).join("")}` : ""}
       ${d.viae && d.viae.summary ? `<h2>${t("viae_title")}</h2><canvas id="viae-chart" width="1400" height="420"></canvas>
@@ -50,11 +57,17 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
       ${(d.speculum || []).length ? `<h2>${t("spec_title")}</h2>${d.speculum.map((s) =>
         `<p><b>${escapeHtml(s.what)}</b>: ${t("paper_val")} ${s.paper_value} · ${t("ours")} ${s.reproduced_value} — ${t(s.verdict)}${s.note ? ` (${escapeHtml(s.note)})` : ""}</p>`).join("")}` : ""}
       ${v.change_my_mind ? `<h2>${t("change")}</h2><p>${escapeHtml(v.change_my_mind)}</p>` : ""}
-      ${(v.survived || []).length ? `<h2>${t("survived")}</h2><ul>${v.survived.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>` : ""}
+      ${!pending && !d.audit?.withdrawn && (v.survived || []).length ? `<h2>${t("survived")}</h2><ul>${v.survived.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>` : ""}
       ${d.final ? `<h2>${t("final_msg")}</h2><div class="final-msg md">${md(d.final)}</div>` : ""}
     </article>
   </div>`;
   const $ = (s) => root.querySelector(s);
+  if (screening) {
+    $(".tab-score").textContent = t("screened");
+    $(".tab-side .meta").textContent = t("local_screen");
+    $("#tb-replay").hidden = true;
+  }
+  $("#tab-medal").hidden = !band;
   $("#tb-back").onclick = onBack;
   $("#tb-replay").onclick = onReplay;
   if (onResume) $("#tb-resume").onclick = onResume;
@@ -63,7 +76,7 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
     $("#tb-folder").onclick = () => api.reveal(d.id, "");
     root.querySelectorAll(".art").forEach((el) => { el.onclick = () => api.reveal(d.id, el.dataset.p); });
   }
-  drawMedal($("#tab-medal"), f, assets, wounds);
+  if (band) drawMedal($("#tab-medal"), f, assets, wounds);
   if (d.viae && d.viae.summary) drawViae($("#viae-chart"), d.viae, d.viae_points);
   root.scrollTop = 0;
 }
@@ -92,6 +105,10 @@ function fieldSection(fld) {
     ${row("magnitudes", "magnitudes")}${row("theory", "theory")}${list("rival_explanations", "rivals")}${list("sources", "sources")}</dl></div>`;
 }
 
+function evidenceList(lines) {
+  return '<ul style="overflow-wrap:anywhere">' + lines.map((x) => '<li>' + escapeHtml(x) + '</li>').join("") + '</ul>';
+}
+
 function woundCard(w) {
   const b = bladeName(w.blade);
   return `<div class="wcard ${w.severity}">
@@ -100,6 +117,9 @@ function woundCard(w) {
       ${w.verified === false ? ` · <span class="unv">${t("quote_unverified")}</span>` : ""}</div>
     ${w.quote ? `<blockquote>${escapeHtml(w.quote)}</blockquote>` : ""}
     ${w.detail ? `<p>${escapeHtml(w.detail)}</p>` : ""}
+    ${w.evidence_lines?.length ? '<p><b>' + escapeHtml(w.evidence_lines[0]) + '</b></p>' +
+      '<details><summary>' + (getLang() === "zh" ? "证据、概率与反证" : "Evidence, probabilities and challenges") +
+      '</summary>' + evidenceList(w.evidence_lines.slice(1)) + '</details>' : ""}
     ${(w.artifacts || []).length ? `<p>${t("artifacts")}: ${w.artifacts.map((a) => `<span class="art" data-p="${escapeHtml(a)}">${escapeHtml(a)}</span>`).join(", ")}</p>` : ""}
     ${w.remedy ? `<p class="rem"><b>${t("remedy")}:</b> ${escapeHtml(w.remedy)}</p>` : ""}
   </div>`;

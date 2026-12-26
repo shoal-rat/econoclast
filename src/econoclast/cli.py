@@ -63,6 +63,7 @@ def hunt(
     lang: str = typer.Option("en", "--lang", "-l", help="Narration language: en | zh."),
     backend: str = typer.Option("auto", "--backend", "-b", help="auto | claude | codex."),
     depth: str = typer.Option("thorough", "--depth", help="thorough | swift."),
+    research: bool = typer.Option(True, "--research/--no-research", help="Web research and isolated submission runs."),
     case_dir: str = typer.Option("", "--case", help="Run an existing case folder (used by the app)."),
     resume: bool = typer.Option(False, "--resume", help="Take up a stopped hunt in --case where it ended."),
 ) -> None:
@@ -101,17 +102,22 @@ def hunt(
     local = Path(paper).expanduser()
     case = Case.create(paper=str(local.name if local.exists() else paper), claim=claim, lang=lang,
                        backend=backend, depth=depth)
+    if backend != "claude":
+        case.update_meta(astra_max=True, research=research)
     if local.exists():
         import shutil
 
-        shutil.copy2(local, case.path("paper", local.name))
-        case.update_meta(paper_input=f"paper/{local.name} (a local file the traveller provided)")
+        name = "input.txt" if local.name.lower() in {"paper.txt", "source.txt"} else local.name
+        shutil.copy2(local, case.path("paper", name))
+        case.update_meta(paper_input=f"paper/{name} (a local file the traveller provided)")
     if data:
         src = Path(data).expanduser()
         if src.exists():
             import shutil
 
-            (shutil.copytree if src.is_dir() else shutil.copy2)(src, case.path("offerings", src.name))
+            from econoclast.batch import stage_directory
+
+            (stage_directory if src.is_dir() else shutil.copy2)(src, case.path("offerings", src.name))
             case.update_meta(data_input=f"offerings/{src.name}")
         else:
             case.update_meta(data_input=data)
@@ -122,6 +128,65 @@ def hunt(
         raise typer.Exit(1) from exc
     console.print(f"[bold #c9a23a]ECONOCLAST[/] · case [dim]{case.root}[/] · agent [bold]{h.label}[/]")
     _follow(case, h)
+
+
+@app.command()
+def batch(
+    source: Path | None = typer.Argument(None, help="A folder, UTF-8 list or CSV (paper,data,claim)."),
+    lang: str = typer.Option("en", "--lang", "-l"),
+    backend: str = typer.Option("auto", "--backend", "-b"),
+    depth: str = typer.Option("thorough", "--depth"),
+    resume_id: str = typer.Option("", "--resume", help="Continue a previous batch by ID."),
+    jobs: int = typer.Option(1, "--jobs", min=1, max=3, help="Concurrent Astra Max cases."),
+    astra_max: bool | None = typer.Option(None, "--astra-max/--no-astra-max", help="Use Codex Astra Max for audits."),
+    research: bool | None = typer.Option(None, "--research/--no-research", help="Search, download and run in isolation."),
+    screen: bool = typer.Option(False, "--screen", help="Local files only. Run deterministic checks with no model or network."),
+    preview: bool = typer.Option(False, "--preview", help="Stage local inputs without starting any agent."),
+) -> None:
+    """Audit each paper in its own case. Review and authorize all inputs before running a batch."""
+    from econoclast import batch as queue
+
+    try:
+        if bool(source) == bool(resume_id):
+            raise ValueError("Supply either SOURCE or --resume ID.")
+        if source:
+            if astra_max is None:
+                astra_max = not screen and backend != "claude"
+            if research is None:
+                research = astra_max
+            if jobs > 1 and not astra_max:
+                raise ValueError("--jobs > 1 requires --astra-max")
+            plan = queue.create(queue.read_list(source), source.expanduser().absolute().parent,
+                                lang=lang, backend=backend, depth=depth, screen=screen, astra_max=astra_max,
+                                research=research)
+        else:
+            plan = queue.status(resume_id)
+            if research is not None and research != bool(plan.get("research")):
+                raise ValueError("An existing batch keeps its original research setting.")
+            if astra_max is not None and astra_max != bool(plan.get("astra_max")):
+                raise ValueError("Cannot change an existing queue's model profile.")
+            if screen and not plan.get("screen"):
+                raise ValueError("This batch uses an agent. Start a new local screen with a file list.")
+        bid = plan["id"]
+        console.print(f"Batch {bid} · {len(plan['rows'])} rows · {queue.folder(bid) / 'index.html'}", markup=False)
+        if not preview:
+            plan = queue.start(bid, jobs=jobs)
+        for i, row in enumerate(plan["rows"], 1):
+            console.print(f"{i}. {row['status']}  {row['paper']}  {row['case_id']}  {row.get('error', '')}",
+                          markup=False)
+        console.print(f"{plan['status']} · econoclast batch --resume {bid}", markup=False)
+        if not preview and plan["status"] != "done":
+            raise typer.Exit(1)
+    except (OSError, ValueError) as exc:
+        console.print(str(exc), markup=False, style="red")
+        raise typer.Exit(2) from exc
+
+
+@app.command("batch-run", hidden=True)
+def batch_run(batch_id: str) -> None:
+    from econoclast.batch import run
+
+    run(batch_id)
 
 
 @app.command()
@@ -205,8 +270,10 @@ def _print_event(case, ev: dict) -> None:  # noqa: ANN001
             if p.exists():
                 import shutil
 
+                from econoclast.batch import stage_directory
+
                 dst = case.path("offerings", p.name)
-                (shutil.copytree if p.is_dir() else shutil.copy2)(p, dst)
+                (stage_directory if p.is_dir() else shutil.copy2)(p, dst)
                 case.answer_plea(ev["plea_id"], files=[str(dst)])
             else:
                 case.answer_plea(ev["plea_id"], url=ans.strip())
@@ -374,8 +441,13 @@ def replicate(spec: str = typer.Argument(..., help="A spec YAML (data, outcome, 
     s = res["spec_curve"]["summary"]
     console.print(f"{s['n_specs_run']} roads · significant in the expected direction on "
                   f"[bold]{s['share_significant_expected_sign']:.0%}[/]")
+    from econoclast.case.audit import sensitivity_lines
+
+    for line in sensitivity_lines(s):
+        console.print(line, markup=False)
     for w in viae_wounds(res):
-        console.print(f"  [red]✖[/] [{w.severity}] {w.title}")
+        symbol = "[blue]ⓘ[/]" if w.severity == "info" else "[red]✖[/]"
+        console.print(f"  {symbol} {escape('[' + w.severity + ']')} {escape(w.title)}")
 
 
 @app.command()

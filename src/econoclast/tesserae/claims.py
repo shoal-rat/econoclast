@@ -46,8 +46,6 @@ MEAN_SD_RE = re.compile(
 )
 
 # Sample size:  N = 1,234 ,  n = 58 ,  1,234 observations
-N_RE = re.compile(r"\b[nN]\s*=\s*([\d,]{1,9})(?!\.)\b")
-OBS_RE = re.compile(r"\b([\d,]{2,12})\s+(?:observations|obs\.?)\b", re.IGNORECASE)
 
 
 def _to_float(s: str) -> float | None:
@@ -109,7 +107,9 @@ def extract_statistics(
 
     # --- test statistics (optionally paired with a nearby p-value) -----------
     p_matches = list(P_RE.finditer(text))
-    for tm in TESTDF_RE.finditer(text):
+    # A PDF can flatten F subscripts into e.g. F1,45. Keep offsets in the original text.
+    flat_f = re.compile(r"\b(F)(\d{1,5}),\s*(\d{1,8})\s*(=)\s*(" + _NUM + r")")
+    for tm in (*TESTDF_RE.finditer(text), *flat_f.finditer(text)):
         ttype = _norm_test_type(tm.group(1))
         df1 = _to_float(tm.group(2))
         df2 = _to_float(tm.group(3))
@@ -123,7 +123,10 @@ def extract_statistics(
         claim.stat_value = value
         # Look for the closest p-value within 80 chars to the right.
         near = _nearest_p(p_matches, tm.end(), window=80)
-        if near is not None:
+        if near is not None and not re.search(r"[;!?]|\.(?:\s|$)|[=<>]", text[tm.end():near.start()]):
+            claim.meta["direct_pair"] = bool(re.fullmatch(r"[\s,:]*", text[tm.end():near.start()]))
+            claim.meta["stat_digits"] = _decimals(tm.group(5))
+            claim.meta["exact_stat"] = tm.group(4) == "="
             claim.p_value = _to_float(near.group(2))
             claim.p_comparator = _norm_comparator(near.group(1))
             consumed.append((near.start(), near.end()))
@@ -159,11 +162,16 @@ def extract_statistics(
         claims.append(claim)
 
     # --- sample sizes (attach to nearest preceding claim if any) -------------
-    n_value = _first_sample_size(text)
-    if n_value is not None:
-        for c in claims:
-            if c.n is None:
-                c.n = n_value
+    # A section can contain many study arms. Link means only to local, explicit sample sizes.
+    for c in claims:
+        if c.mean is None:
+            continue
+        left = text[max(0, c.char_offset - 40):c.char_offset]
+        right = text[c.char_offset + 1:c.char_offset + 100]
+        preceding = re.search(r"\bn\s*=\s*([\d,]+)\s*[,;:]?\s*$", left, re.I)
+        following = re.match(r"[^;\n()]{0,60}?\b[nN]\s*=\s*([\d,]+)\b", right)
+        if preceding or following:
+            c.n = _to_int((preceding or following).group(1))
 
     return claims
 
@@ -177,16 +185,6 @@ def _nearest_p(p_matches, after: int, window: int):
             if d < best_d:
                 best_d, best = d, pm
     return best if best_d <= window else None
-
-
-def _first_sample_size(text: str) -> int | None:
-    m = N_RE.search(text)
-    if m:
-        return _to_int(m.group(1))
-    m = OBS_RE.search(text)
-    if m:
-        return _to_int(m.group(1))
-    return None
 
 
 def extract_claims_from_paper(paper) -> list[StatClaim]:  # noqa: ANN001 (Paper, avoid cycle)

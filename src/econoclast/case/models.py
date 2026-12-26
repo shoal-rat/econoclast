@@ -6,7 +6,7 @@ import hashlib
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from econoclast.world import BLADE_KEYS, SEVERITIES, SEVERITY_WEIGHT
+from econoclast.world import BLADE_KEYS, INTEGRITY_BLADES, SEVERITIES, SEVERITY_WEIGHT
 
 EVIDENCE_KINDS = ("text", "computation")
 
@@ -61,10 +61,19 @@ class Wound:
                 c = min(c, 0.3)
         elif not self.artifacts:
             c = min(c, 0.5)
+        kind = self.data.get("classification")
+        if kind == "reasonable_dispute":
+            c = min(c, 0.5)
+        if kind and kind != "confirmed_error" and self.blade in INTEGRITY_BLADES:
+            c = min(c, 0.55)
+        if kind == "insufficient_evidence":
+            c = min(c, 0.3)
         return c
 
     @property
     def weight(self) -> float:
+        if self.data.get("classification") == "insufficient_evidence":
+            return 0.0
         return SEVERITY_WEIGHT.get(self.severity, 0.0) * self.effective_confidence
 
     def to_dict(self) -> dict[str, Any]:

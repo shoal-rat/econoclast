@@ -10,7 +10,6 @@ field brief, the agent's scripts, and every small artifact a wound cites.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import tarfile
 import time
@@ -85,15 +84,14 @@ def pack(case: Case, *, emit: bool = True) -> dict:
     vault = case.path("vault.tar.xz" if n_old == 0 else f"vault.{n_old + 1}.tar.xz")
     manifest_path = case.path("vault.json")
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {"files": [], "vaults": []}
+    manifest["files"] = [{"path": item["path"], "bytes": item["bytes"]} for item in manifest["files"]]
     tmp = vault.with_suffix(".tmp")
     with tarfile.open(tmp, "w:xz", preset=6) as tar:
         for f in files:
             tar.add(f, arcname=f.relative_to(case.root).as_posix())
     tmp.replace(vault)
     for f in files:
-        h = hashlib.sha256(f.read_bytes()).hexdigest()[:16]
-        manifest["files"].append({"path": f.relative_to(case.root).as_posix(), "bytes": f.stat().st_size,
-                                  "sha256": h})
+        manifest["files"].append({"path": f.relative_to(case.root).as_posix(), "bytes": f.stat().st_size})
         f.unlink()
     for d in sorted((p for p in case.root.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
         if d.name in ("paper", "data", "code", "out", "offerings", "notes"):

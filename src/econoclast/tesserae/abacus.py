@@ -66,6 +66,18 @@ def check(claims: list[StatClaim]) -> list[dict]:
                               f"below the {need} that even the most lenient convention needs"),
                     "implied_p": round(_norm_p(t), 4), "hint": "medium" if t > 1.3 else "high",
                 })
+        if (c.test_type == "f" and c.df1 and c.df2 and c.stat_value is not None and c.stat_value > 0
+                and c.p_value is not None and c.p_comparator in ("<", ">") and c.meta.get("direct_pair")
+                and c.meta.get("exact_stat") and 0 < c.p_value < 1):
+            from scipy.stats import f
+
+            half = 0.5 * 10 ** -c.meta["stat_digits"]
+            lo, hi = (float(f.sf(max(0, x), c.df1, c.df2)) for x in (c.stat_value + half, c.stat_value - half))
+            if (c.p_comparator == "<" and lo > c.p_value) or (c.p_comparator == ">" and hi < c.p_value):
+                flags.append({"test": "F_tail", "where": where, "raw": c.raw, "hint": "low",
+                              "p_range": [lo, hi], "issue": f"Under the stated F distribution, printed precision "
+                              f"implies p in [{lo:.6g}, {hi:.6g}], inconsistent with p {c.p_comparator} {c.p_value}. "
+                              "Check the original degrees of freedom and any nonstandard inference."})
         if c.p_value is not None and c.stat_value is not None and c.p_comparator == "=":
             p = _p_from_stat(c)
             if p is not None and c.p_value > 0:

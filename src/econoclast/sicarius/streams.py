@@ -213,7 +213,7 @@ class CodexStream:
     def __init__(self) -> None:
         self.started: set[str] = set()
         self.last_message = ""
-        self.spawned = 0
+        self.spawned: set[str] = set()
         self.last_pulse = 0.0
 
     pulse = ClaudeStream.pulse
@@ -221,7 +221,8 @@ class CodexStream:
     def feed(self, obj: dict[str, Any]) -> list[Event]:
         t = obj.get("type", "")
         if t == "thread.started":
-            return [{"kind": "session", "backend": "codex", "session_id": obj.get("thread_id")}]
+            return [{"kind": "session", "backend": "codex", "session_id": obj.get("thread_id"),
+                     "model": obj.get("model")}]
         if t == "turn.completed":
             u = obj.get("usage") or {}
             out = [{"kind": "usage", "input_tokens": u.get("input_tokens", 0),
@@ -232,6 +233,9 @@ class CodexStream:
         if t in ("turn.failed", "error"):
             err = obj.get("error")
             msg = (err.get("message") if isinstance(err, dict) else err) or obj.get("message") or ""
+            code = (err.get("code") if isinstance(err, dict) else None) or obj.get("code")
+            if code:
+                msg = f"{code} {msg}".strip()
             return [{"kind": "agent.error", "text": _short(str(msg), 400)}] if msg else []
         if not t.startswith("item."):
             return []
@@ -250,16 +254,20 @@ class CodexStream:
         if fam is None:
             return []
         out = []
+        if (phase == "completed" and it == "mcp_tool_call" and item.get("server") == "arsenal"
+                and "requires approval" in str(item.get("error", "")).lower()):
+            out.append({"kind": "tool.blocked", "tool": item.get("tool")})
         if iid not in self.started and phase in ("started", "completed"):
             self.started.add(iid)
             out.append({"kind": "tool", "id": iid, "who": "sicarius", "name": name, "family": fam,
                         "summary": summary})
-            if fam == "spawn":
-                self.spawned += 1
-                out.append({"kind": "spawn", "id": iid, "who": f"conspirator-{self.spawned}", "task": summary})
         if phase == "completed":
             status = str(item.get("status", "completed"))
-            ok = status not in ("failed", "declined", "error") and not item.get("error")
+            ok = status not in ("failed", "declined", "error", "cancelled", "canceled") and not item.get("error")
+            if fam == "spawn" and ok and iid not in self.spawned:
+                self.spawned.add(iid)
+                out.append({"kind": "spawn", "id": iid, "who": f"conspirator-{len(self.spawned)}",
+                            "task": summary})
             if it == "command_execution" and item.get("exit_code") not in (None, 0):
                 ok = False
             ev: Event = {"kind": "tool.done", "id": iid, "ok": ok, "family": fam, "who": "sicarius"}
@@ -270,7 +278,7 @@ class CodexStream:
 
 
 def _codex_tool(item: dict[str, Any]) -> tuple[str | None, str, str]:
-    it = item.get("type") or ""
+    it = item.get("type") or item.get("item_type") or ""
     if it == "command_execution":
         cmd = str(item.get("command", ""))
         if cmd.startswith(("bash -lc ", "/bin/bash -lc ", "zsh -lc ", "/bin/zsh -lc ")):
@@ -294,5 +302,8 @@ def _codex_tool(item: dict[str, Any]) -> tuple[str | None, str, str]:
     if it == "todo_list":
         return "plan", "todo", "plan"
     if "collab" in it or "agent" in it:
-        return "spawn", it, _short(item.get("prompt") or item.get("description") or it)
+        # A wait, a message or closing a reviewer does not create another reviewer.
+        # Keep prompts and private excerpts out of the chronicle.
+        tool = str(item.get("tool") or it)
+        return ("spawn" if tool in ("spawn_agent", "spawnAgent", "agent_spawn") else "plan"), tool, tool
     return None, "", ""

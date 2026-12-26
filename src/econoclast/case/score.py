@@ -38,7 +38,10 @@ def compute_fragility(wounds: list[Wound]) -> dict:
         score = max(score, 45.0)
 
     band = band_for(score)
-    integ = [w for w in wounds if w.blade in INTEGRITY_BLADES]
+    integ = [w for w in wounds if (w.blade in INTEGRITY_BLADES or w.data.get("inquiry", {}).get("act_status")
+                                   or w.data.get("inquiry", {}).get("decision") in
+                                   ("manipulation", "suspected_manipulation"))
+             and w.data.get("classification") not in {"reasonable_dispute", "insufficient_evidence"}]
     if any(w.severity in ("high", "critical") and w.effective_confidence >= 0.6 for w in integ):
         seal_key = "fractum"
     elif any(w.severity != "info" for w in integ):

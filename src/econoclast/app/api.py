@@ -12,6 +12,7 @@ import json
 import locale
 import os
 import re
+import secrets
 import shutil
 import subprocess
 import sys
@@ -34,6 +35,7 @@ class Api:
     def __init__(self, settings: Settings | None = None) -> None:
         self._settings = settings or Settings.load()
         self._window = None  # set by the window launcher; underscore keeps pywebview from exposing it
+        self._batch_folders: dict[str, tuple[int, str, Path]] = {}
 
     # -------------------------------------------------------------- boot
     def hello(self) -> dict[str, Any]:
@@ -129,7 +131,9 @@ class Api:
         paper = str(p.get("paper") or "").strip()
         if not paper and not p.get("paper_file") and not p.get("paper_upload"):
             return {"ok": False, "error": "no_paper"}
-        if self._settings.pick_backend(p.get("backend")) is None:
+        use_max = p.get("backend") in (None, "", "auto", "codex")
+        settings = self._settings.astra_max() if use_max else self._settings
+        if settings.pick_backend("codex" if use_max else p.get("backend")) is None:
             return {"ok": False, "error": "no_agent"}
         label = paper or Path(str(p.get("paper_file") or (p.get("paper_upload") or {}).get("name", ""))).name
         case = Case.create(paper=label, claim=str(p.get("claim") or "").strip(),
@@ -137,7 +141,7 @@ class Api:
                            backend=str(p.get("backend") or "auto"), depth=str(p.get("depth") or "thorough"))
         local_paper = self._take(case, "paper", p.get("paper_file"), p.get("paper_upload"))
         local_data = self._take(case, "offerings", p.get("data_file"), p.get("data_upload"))
-        updates: dict[str, Any] = {}
+        updates: dict[str, Any] = {"astra_max": use_max, "research": use_max and p.get("research", True) is True}
         if local_paper:
             updates["paper_input"] = f"{local_paper} (a local file the traveller provided" + \
                                      (f"; they also said: {paper}" if paper else "") + ")"
@@ -151,21 +155,116 @@ class Api:
             return {"ok": False, "error": "no_agent"}
         return {"ok": True, "case_id": case.id}
 
+    def pick_papers(self) -> list[str]:
+        if self._window is None:
+            return []
+        import webview
+
+        dialog = getattr(webview, "FileDialog", None)
+        files = self._window.create_file_dialog(dialog.OPEN if dialog else webview.OPEN_DIALOG,
+                                                allow_multiple=True,
+                                                file_types=("Papers (*.pdf;*.tex;*.txt;*.md;*.html)",))
+        return list(files or [])
+
+    def pick_batch_folder(self, index: int, paper: str) -> dict | None:
+        """Bind a native selection to one paper and row. The web form never supplies a data path."""
+        if self._window is None or type(index) is not int or index < 0 or not isinstance(paper, str) or not paper:
+            return None
+        import webview
+
+        dialog = getattr(webview, "FileDialog", None)
+        paths = self._window.create_file_dialog(dialog.FOLDER if dialog else webview.FOLDER_DIALOG,
+                                                allow_multiple=False)
+        if not paths:
+            return None
+        folder = Path(paths if isinstance(paths, str) else paths[0])
+        if not folder.is_absolute() or folder.is_symlink() or not folder.is_dir():
+            return {"error": "batch_folder_error"}
+        folder = folder.resolve()
+        if str(folder) != str(folder).strip():
+            return {"error": "batch_folder_error"}
+        token = secrets.token_urlsafe(18)
+        self._batch_folders[token] = (index, paper, folder)
+        return {"token": token, "name": folder.name}
+
+    def forget_batch_folder(self, token: str) -> None:
+        self._batch_folders.pop(token, None)
+
+    def begin_batch(self, params: dict[str, Any]) -> dict:
+        from econoclast import batch
+
+        papers = params.get("papers")
+        if not isinstance(papers, list) or not papers or not all(isinstance(p, str) for p in papers):
+            return {"error": "no_paper"}
+        backend = params.get("backend") or "auto"
+        screen = params.get("screen") is True
+        astra_max = params.get("astra_max", not screen and backend != "claude") is True
+        entries = [{"paper": p} for p in papers]
+        folders = params.get("folder_tokens")
+        if folders is not None:
+            if (self._window is None or not astra_max or screen or not isinstance(folders, list)
+                    or len(folders) != len(entries)):
+                return {"error": "batch_folder_error"}
+            for i, token in enumerate(folders):
+                if token is None:
+                    continue
+                picked = self._batch_folders.get(token) if isinstance(token, str) else None
+                if not picked or picked[:2] != (i, papers[i]):
+                    return {"error": "batch_folder_error"}
+                folder = picked[2]
+                if not folder.is_dir() or folder.resolve() != folder:
+                    return {"error": "batch_folder_error"}
+                entries[i]["data"] = str(folder)
+        settings = self._settings
+        if astra_max:
+            settings, backend = settings.astra_max(), "codex"
+        if not screen and not settings.pick_backend(backend):
+            return {"error": "no_agent"}
+        try:
+            plan = batch.create(entries, Path.cwd(),
+                                lang=params.get("lang") or self._default_lang(), backend=backend,
+                                depth=params.get("depth") or "thorough", screen=screen, astra_max=astra_max,
+                                research=params.get("research", astra_max) is True)
+            for token in folders or []:
+                self._batch_folders.pop(token, None)
+            return batch.start(plan["id"], detached=True)
+        except (ValueError, OSError) as exc:
+            return {"error": str(exc)}
+
+    def batch_status(self, batch_id: str = "") -> dict | None:
+        from econoclast import batch
+
+        return batch.status(batch_id) if batch_id else batch.latest()
+
+    def resume_batch(self, batch_id: str) -> dict:
+        from econoclast import batch
+
+        return batch.start(batch_id, detached=True)
+
+    def pause_batch(self, batch_id: str) -> dict:
+        from econoclast import batch
+
+        return batch.pause(batch_id)
+
     def _take(self, case: Case, sub: str, path: Any, upload: Any) -> str:
         """Copy a picked file or an uploaded blob into the case; return its case-relative path."""
         dest_dir = case.path(sub)
         if path:
             src = Path(str(path)).expanduser()
             if src.is_file():
-                dst = dest_dir / _safe(src.name)
+                name = _safe(src.name)
+                dst = dest_dir / ("input.txt" if sub == "paper" and name.lower() in {"source.txt", "paper.txt"} else name)
                 shutil.copy2(src, dst)
                 return str(dst.relative_to(case.root))
             if src.is_dir():
+                from econoclast.batch import stage_directory
+
                 dst = dest_dir / _safe(src.name)
-                shutil.copytree(src, dst, dirs_exist_ok=True)
+                stage_directory(src, dst)
                 return str(dst.relative_to(case.root))
         if isinstance(upload, dict) and upload.get("b64"):
-            dst = dest_dir / _safe(str(upload.get("name") or "upload.bin"))
+            name = _safe(str(upload.get("name") or "upload.bin"))
+            dst = dest_dir / ("input.txt" if sub == "paper" and name.lower() in {"source.txt", "paper.txt"} else name)
             dst.write_bytes(base64.b64decode(upload["b64"].split(",")[-1]))
             return str(dst.relative_to(case.root))
         return ""
@@ -176,6 +275,8 @@ class Api:
 
         case = Case.load(case_id)
         meta = case.meta()
+        if meta.get("screen_only") or meta.get("status") == "screened":
+            return {"ok": False, "error": "screen_only"}
         if meta.get("status") in ("running", "starting"):
             return {"ok": False, "error": "running"}
         if case.verdict() is not None:
@@ -241,7 +342,7 @@ class Api:
     def reveal(self, case_id: str, rel: str = "") -> dict[str, Any]:
         case = Case.load(case_id)
         target = (case.root / rel) if rel else case.root
-        if not str(target.resolve()).startswith(str(case.root.resolve())):
+        if not target.resolve().is_relative_to(case.root.resolve()):
             return {"ok": False}
         _open(target, reveal=bool(rel))
         return {"ok": True}
@@ -249,7 +350,7 @@ class Api:
     def open_external(self, case_id: str, rel: str) -> dict[str, Any]:
         case = Case.load(case_id)
         target = (case.root / rel).resolve()
-        if not str(target).startswith(str(case.root.resolve())) or not target.exists():
+        if not target.is_relative_to(case.root.resolve()) or not target.exists():
             return {"ok": False}
         _open(target)
         return {"ok": True}
@@ -257,7 +358,7 @@ class Api:
     def read_artifact(self, case_id: str, rel: str) -> dict[str, Any]:
         case = Case.load(case_id)
         target = (case.root / rel).resolve()
-        if not str(target).startswith(str(case.root.resolve())):
+        if not target.is_relative_to(case.root.resolve()):
             return {"ok": False}
         if not target.is_file():
             packed = any(rel == f.get("path") for f in self._vault_files(case))

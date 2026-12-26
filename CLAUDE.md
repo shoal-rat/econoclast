@@ -24,7 +24,8 @@ for fabrication and spin, re-runs it across every defensible specification, and 
 ## Rules for changes
 
 - Wounds stay grounded: text wounds quote the paper (checked by `verify_quote`), computation wounds cite
-  artifacts that exist. Integrity wounds describe observations, never accusations.
+  artifacts that exist. State independently established conduct directly in private findings.
+  Distinguish a tested lead from a confirmed act and ground attribution separately.
 - New statistical screens and estimators need known-answer tests on synthetic data with a known truth, and a
   false-positive check on realistic honest data.
 - The doctrine is written as positive, opinionated rules for the agent, not lists of prohibitions.
