@@ -614,7 +614,8 @@ class Arsenal:
         rec["next"] = ("The paper's own data does not give the paper's number. Find the row, filter or edit that does, "
                        "then record speculum, or falsum when the data was changed. If the text or another table prints your number, "
                        "or two digits changed places, it is a misprint: abacus, low, decision error." if verdict == "mismatch" else
-                       "It reproduces. Now ask whether the data itself is real: forensics_data, then mille_viae.")
+                       "It reproduces: this file gives this number. Tampered and invented data do that too, so now ask whether the file "
+                       "is real: forensics_data, then mille_viae.")
         return rec
 
     # --------------------------------------------------------------- aula
