@@ -49,6 +49,14 @@ def load_paper(path: str | Path) -> Paper:
             references=data.get("references", []),
             meta={"n_pages": data.get("n_pages"), "backend": data.get("backend")},
         )
+        if data.get("pages"):
+            # Physical PDF pages, not printed folios. Offsets refer to the cleaned text.
+            starts = []
+            offset = 0
+            for page in data["pages"]:
+                starts.append(offset)
+                offset += len(strip_invisibles(page)) + 2  # pages joined by two newlines
+            paper.meta["page_starts"] = starts
     elif suffix in (".tex", ".latex"):
         data = extract_latex(str(p))
         sections = _segment(data["text"])

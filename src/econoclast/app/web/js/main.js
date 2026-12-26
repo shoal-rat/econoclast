@@ -1,13 +1,14 @@
 // Econoclast · the app controller: views, the hunt loop, demos and the archive.
 
+import { addBatchPaths, wireBatch } from "./batch.js";
 import { api, connect, isNative } from "./bridge.js";
-import { Director, LAYOUT, escapeHtml } from "./director.js";
-import { bandFor, getLang, regionLabel, setLang, setWorld, t } from "./i18n.js";
+import { LAYOUT, escapeHtml } from "./director.js";
+import { getLang, regionLabel, setLang, setWorld, t } from "./i18n.js";
 import { prologue } from "./prologue.js";
 import { sfx } from "./sfx.js";
 import { Assets, Stage } from "./stage.js";
 import { renderTabula } from "./tabula.js";
-import { Chronicle, Clepsydra, Frieze, Hud, Plea, medallion, sealFor, toB64, toast } from "./ui.js";
+import { Chronicle, Clepsydra, Frieze, Hud, Plea, ReviewDirector, medallion, scoreView, sealFor, toB64, toast } from "./ui.js";
 
 const $ = (s) => document.querySelector(s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -55,12 +56,15 @@ async function boot() {
   app.chronicle = new Chronicle($("#chron-list"), $("#chron-meta"));
   app.hudView = new Hud();
   app.plea = new Plea(app);
-  app.director = new Director(app.stage, {
+  app.director = new ReviewDirector(app.stage, {
     chronicle: app.chronicle, frieze: app.frieze,
     setTitle: () => {},
     setDecree: (txt) => { $("#decree-text").textContent = txt || "—"; },
-    hud: (w, p, s) => app.hudView.set(w, p, s),
-    seal: (wounds, f) => app.hudView.seal((f && f.seal) || sealFor(wounds)),
+    hud: (w, p, s) => app.hudView.set(w, p, s === 0 && !app.director.verdict ? null : s),
+    seal: (wounds, f) => {
+      const key = f ? f.seal : sealFor(wounds);
+      app.hudView.seal(!f && key === "integrum" ? null : key);
+    },
     openPlea: (ev) => app.plea.open(ev),
     closePlea: (id) => app.plea.close(id),
     medallion: (f, instant) => medallion(app.stage, f, instant),
@@ -71,6 +75,7 @@ async function boot() {
   app.clepsydra = new Clepsydra($("#clepsydra"), app.director);
   wireChrome();
   wireOffer();
+  wireBatch(app, openCase, renderRecent);
   window.__nativeDrop = nativeDrop;
 
   // developer deep links (screenshots, debugging): ?view=atrium | ?case=<id>[&view=tabula][&at=<seq>]
@@ -155,18 +160,20 @@ async function renderRecent() {
   const box = $("#recent");
   if (!cases.length) { box.innerHTML = ""; return; }
   box.innerHTML = `<h3>${t("recent")}</h3>` + cases.slice(0, 3).map(caseCard).join("");
-  box.querySelectorAll(".case-card").forEach((el) => { el.onclick = () => openCase(el.dataset.id); });
+  box.querySelectorAll(".case-card:enabled").forEach((el) => { el.onclick = () => openCase(el.dataset.id); });
 }
 
 function caseCard(c) {
   const run = ["running", "starting"].includes(c.status);
+  const pending = ["pending", "queued"].includes(c.status);
   const fail = ["failed", "aborted", "interrupted"].includes(c.status);
-  const b = c.score !== null && c.score !== undefined ? bandFor(c.score) : null;
-  const seal = run ? "…" : c.score !== null && c.score !== undefined ? Math.round(c.score) : "—";
-  return `<div class="case-card" data-id="${escapeHtml(c.id)}">
-    <div class="seal ${run ? "run" : fail ? "fail" : ""}">${seal}</div>
-    <div><div class="tt">${escapeHtml(c.title || c.paper_input || c.id)}</div>
-    <div class="st">${t(c.status || "new")}${b ? ` · ${b.latin}` : ""}</div></div></div>`;
+  // Older summaries do not say whether a low score reflects missing evidence.
+  const { score, band, label } = scoreView({ score: c.score, limited: c.limited !== false });
+  const seal = run ? "…" : pending ? "◷" : score === null ? "—" : Math.round(score);
+  return `<button type="button" class="case-card" data-id="${escapeHtml(c.id)}" ${pending ? "disabled" : ""}>
+    <span class="seal ${run ? "run" : fail ? "fail" : ""}">${seal}</span>
+    <span class="case-details"><span class="tt">${escapeHtml(c.title || c.paper_input || c.id)}</span>
+    <span class="st">${escapeHtml(t(c.status || "new"))}${c.status === "done" ? " · " + (band?.latin || label) : ""}</span></span></button>`;
 }
 
 // ------------------------------------------------------------- the offer
@@ -203,6 +210,7 @@ function setPicked(kind, path, upload) {
 }
 const DATA_EXT = /\.(csv|dta|xlsx?|parquet|tsv|zip|sav|rds|feather)$/i;
 function nativeDrop(paths) {
+  if ($("#batch").open) { addBatchPaths(paths); return; }
   if (!$("#plea").hidden) { app.plea.files.push(...paths); $("#plea-picked").textContent = app.plea.files.map((f) => f.split("/").pop()).join(", "); return; }
   if (app.view !== "atrium") return;
   for (const p of paths) setPicked(DATA_EXT.test(p) ? "data" : "paper", p, null);
@@ -210,7 +218,7 @@ function nativeDrop(paths) {
 document.addEventListener("dragover", (e) => e.preventDefault());
 document.addEventListener("drop", async (e) => {
   e.preventDefault();
-  if (isNative() || !$("#plea").hidden || app.view !== "atrium") return;
+  if (isNative() || $("#batch").open || !$("#plea").hidden || app.view !== "atrium") return;
   for (const f of e.dataTransfer.files) setPicked(DATA_EXT.test(f.name) ? "data" : "paper", null, { name: f.name, b64: await toB64(f) });
 });
 
@@ -357,7 +365,7 @@ async function openCase(id) {
     const r = await api.events(id, 0);
     return startTheatre(id, r.events, data.status);
   }
-  if (hasVerdict(data) || (data.wounds || []).length) return openTabula(id, data);
+  if (data.meta?.screen_only || data.screen || hasVerdict(data) || (data.wounds || []).length) return openTabula(id, data);
   const r = await api.events(id, 0);
   startTheatre(id, r.events, data.status);
 }
@@ -367,7 +375,7 @@ async function openTabula(id, data) {
   stopPolling();
   const d = data || (await api.open_case(id));
   setView("tabula");
-  const resumable = !hasVerdict(d) && !["running", "starting", "done"].includes(d.status);
+  const resumable = !d.meta?.screen_only && !d.screen && !hasVerdict(d) && !["running", "starting", "done"].includes(d.status);
   renderTabula($("#tabula"), d, { assets: app.assets, onBack: atrium, onReplay: () => replayCase(id),
     onResume: resumable ? () => resumeHunt(id) : null });
 }
@@ -380,7 +388,7 @@ async function openArchive() {
   setView("archive");
   const cases = await api.list_cases();
   $("#archive").innerHTML = `<div class="arch-list"><h1>${t("archive_title")}</h1>${cases.length ? cases.map(caseCard).join("") : `<p>${t("empty_archive")}</p>`}</div>`;
-  $("#archive").querySelectorAll(".case-card").forEach((el) => { el.onclick = () => openCase(el.dataset.id); });
+  $("#archive").querySelectorAll(".case-card:enabled").forEach((el) => { el.onclick = () => openCase(el.dataset.id); });
 }
 
 // ---------------------------------------------------------------- demos

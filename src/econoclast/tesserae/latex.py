@@ -1,7 +1,7 @@
 """LaTeX source extraction.
 
 LaTeX is *easier* to attack than PDF: the numbers in tables survive verbatim
-and section structure is explicit. We resolve one level of ``\\input`` /
+and section structure is explicit. We resolve nested ``\\input`` /
 ``\\include`` so the regression tables that papers keep in separate files are
 pulled in.
 """
@@ -26,28 +26,31 @@ _ABSTRACT_RE = re.compile(r"\\begin\{abstract\}(.*?)\\end\{abstract\}", re.DOTAL
 _SECTION_RE = re.compile(r"\\(section|subsection|subsubsection)\*?\{([^}]*)\}")
 
 
-def _resolve_inputs(text: str, base: Path, depth: int = 0) -> str:
+def _resolve_inputs(text: str, base: Path, depth: int = 0, root: Path | None = None) -> str:
+    root = root or base.resolve()
     if depth > 3:
         return text
 
     def repl(m: re.Match) -> str:
         target = m.group(1)
         for cand in (base / target, base / f"{target}.tex"):
-            if cand.exists():
-                try:
-                    inner = cand.read_text(encoding="utf-8", errors="ignore")
-                    return _resolve_inputs(inner, cand.parent, depth + 1)
-                except OSError:
-                    return m.group(0)
+            try:
+                # A downloaded paper is data, never permission to read unrelated files.
+                path = cand.resolve(strict=True)
+                if not path.is_relative_to(root) or not path.is_file():
+                    continue
+                inner = path.read_text(encoding="utf-8", errors="ignore")
+                return _resolve_inputs(inner, path.parent, depth + 1, root)
+            except (OSError, RuntimeError, ValueError):
+                continue
         return m.group(0)
 
     return _INPUT_RE.sub(repl, text)
 
 
 def extract_latex(path: str) -> dict:
-    p = Path(path)
-    raw = p.read_text(encoding="utf-8", errors="ignore")
-    raw = _resolve_inputs(raw, p.parent)
+    source = Path(path)
+    raw = _resolve_inputs(source.read_text(encoding="utf-8", errors="ignore"), source.parent)
     clean = _COMMENT_RE.sub("", raw)
 
     title_m = _TITLE_RE.search(clean)

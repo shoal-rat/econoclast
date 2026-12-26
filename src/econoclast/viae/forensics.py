@@ -157,11 +157,11 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
     if dup["near_duplicate_rows"] > max(5, 0.02 * dup["rows"]):
         flags.append({"test": "near-duplicate-rows", "hint": "medium",
                       "issue": f"{dup['near_duplicate_rows']} rows match another row on every column but one",
-                      "evidence": dup, "caveat": "Panels and coarse categorical data produce some of these."})
+                      "evidence": dup, "caveat": "Panels and coarse categories can yield near matches."})
     if dup["exact_duplicate_rows"]:
         flags.append({"test": "duplicate-rows", "hint": "high" if dup["exact_duplicate_rows"] > 0.01 * dup["rows"] else "medium",
                       "issue": f"{dup['exact_duplicate_rows']} rows are exact copies of another row (ids aside)",
-                      "evidence": dup, "caveat": "Can be legitimate (panels with no variation); check what repeats."})
+                      "evidence": dup, "caveat": "Compare panel IDs and dates for unchanged repeat observations."})
     per_col = {}
     digit_cols, benford_cols, heap_cols = [], [], []
     for c in cols:
@@ -185,11 +185,11 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
     if benford_cols:
         flags.append({"test": "benford", "hint": "low",
                       "issue": "first digits deviate from Benford in " + ", ".join(b["column"] for b in benford_cols[:8]),
-                      "evidence": benford_cols[:8], "caveat": "Many economic variables need not follow Benford."})
+                      "evidence": benford_cols[:8], "caveat": "Benford fit depends on the variable's scale and sampling frame."})
     if heap_cols:
         flags.append({"test": "heaping", "hint": "low",
                       "issue": "heaping on multiples of 5 in " + ", ".join(h["column"] for h in heap_cols[:8]),
-                      "evidence": heap_cols[:8], "caveat": "Self-reported values heap naturally; check the source."})
+                      "evidence": heap_cols[:8], "caveat": "Respondents may round to multiples of five."})
     for imp in impossible(df[cols]):
         flags.append({"test": "impossible-values", "hint": "medium", "issue": f"{imp['column']}: {imp['issue']}",
                       "evidence": imp})
@@ -198,7 +198,7 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
         bal = carlisle(df, treatment, covariates)
         if bal.get("suspect"):
             flags.append({"test": "carlisle", "hint": "high",
-                          "issue": f"baseline balance is better than randomisation allows (p = {bal['p_too_balanced']})",
-                          "evidence": bal, "caveat": "Stratified or re-randomised designs balance by construction."})
+                          "issue": f"unusually close baseline balance under simple randomisation (p = {bal['p_too_balanced']})",
+                          "evidence": bal, "caveat": "Stratification, rerandomisation and correlated covariates affect this reference distribution."})
     return {"rows": int(len(df)), "columns_checked": len(per_col), "flags": flags, "duplicates": dup,
             "balance": bal, "per_column": per_col}

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import math
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -41,6 +42,33 @@ class SpecConfig:
     treat_time: float | None = None  # DiD: treatment onset time
     cohort: str = ""  # DiD (staggered): per-unit first-treated period column (0 = never)
 
+    required_controls: list[str] = field(default_factory=list)
+    reference: dict[str, Any] = field(default_factory=dict)
+    min_effect: float | None = None  # minimum in the declared direction, in coefficient units
+    effect_unit: str = ""
+
+    def __post_init__(self) -> None:
+        if isinstance(self.preferred_sign, bool) or self.preferred_sign not in (-1, 0, 1):
+            raise ValueError("preferred_sign must be -1, 0 or 1")
+        if not isinstance(self.max_specs, int) or isinstance(self.max_specs, bool) or self.max_specs < 1:
+            raise ValueError("max_specs must be a positive integer")
+        if self.estimator not in {"ols", "iv", "logit"}:
+            raise ValueError("estimator must be ols, iv or logit")
+        if self.controls_mode not in {"auto", "powerset", "allnone", "incremental"}:
+            raise ValueError("invalid controls_mode")
+        if not isinstance(self.effect_unit, str):
+            raise ValueError("effect_unit must be a string")
+        if self.min_effect is not None:
+            if (isinstance(self.min_effect, bool) or not isinstance(self.min_effect, (float, int))
+                    or not math.isfinite(self.min_effect) or self.min_effect <= 0):
+                raise ValueError("min_effect must be finite and positive")
+            if not self.preferred_sign or not self.effect_unit.strip():
+                raise ValueError("min_effect needs a declared preferred_sign and effect_unit")
+        if set(self.required_controls) & set(self.controls_pool):
+            raise ValueError("required_controls cannot also be optional")
+        if not isinstance(self.reference, dict) or self.reference.keys() - {"controls", "fe", "cluster", "filter"}:
+            raise ValueError("reference accepts controls, fe, cluster, filter")
+
     @classmethod
     def from_yaml(cls, path: str | Path) -> SpecConfig:
         with open(path, encoding="utf-8") as fh:
@@ -63,8 +91,12 @@ class SpecConfig:
             instruments=list(d.get("instruments", [])),
             endogenous=d.get("endogenous", ""),
             controls_mode=d.get("controls_mode", "auto"),
-            max_specs=int(d.get("max_specs", 2000)),
-            preferred_sign=int(d.get("preferred_sign", 0)),
+            max_specs=d.get("max_specs", 2000),
+            preferred_sign=d.get("preferred_sign", 0),
+            required_controls=list(d.get("required_controls", [])),
+            reference=d.get("reference", {}),
+            min_effect=d.get("min_effect"),
+            effect_unit=d.get("effect_unit", ""),
             running_var=d.get("running_var", ""),
             cutoff=d.get("cutoff"),
             unit=d.get("unit", ""),
@@ -75,28 +107,7 @@ class SpecConfig:
         )
 
     def to_yaml(self) -> str:
-        return yaml.safe_dump({
-            "data": self.data,
-            "outcome": self.outcome,
-            "treatment": self.treatment,
-            "controls_pool": self.controls_pool,
-            "fixed_effects": self.fixed_effects,
-            "cluster": self.cluster,
-            "sample_filters": self.sample_filters,
-            "estimator": self.estimator,
-            "instruments": self.instruments,
-            "endogenous": self.endogenous,
-            "controls_mode": self.controls_mode,
-            "max_specs": self.max_specs,
-            "preferred_sign": self.preferred_sign,
-            "running_var": self.running_var,
-            "cutoff": self.cutoff,
-            "unit": self.unit,
-            "time": self.time,
-            "treated": self.treated,
-            "treat_time": self.treat_time,
-            "cohort": self.cohort,
-        }, sort_keys=False)
+        return yaml.safe_dump(asdict(self), sort_keys=False)
 
 
 @dataclass
@@ -122,12 +133,14 @@ class SpecCurve:
     results: list[SpecResult]
     summary: dict[str, Any]
     preferred: SpecResult | None = None
+    failures: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "summary": self.summary,
             "preferred": _res_dict(self.preferred) if self.preferred else None,
             "n_results": len(self.results),
+            "failures": self.failures,
             "results": [_res_dict(r) for r in self.results],
         }
 
@@ -138,10 +151,11 @@ class SpecCurve:
                               p=x["p"], n=x.get("n", 0), spec=x.get("spec", {}))
         pref = d.get("preferred")
         return cls(results=[_r(x) for x in d.get("results", [])],
-                   summary=d.get("summary", {}),
+                   summary=d.get("summary", {}), failures=d.get("failures", []),
                    preferred=_r(pref) if pref else None)
 
 
 def _res_dict(r: SpecResult) -> dict[str, Any]:
-    return {"coef": round(r.coef, 6), "se": round(r.se, 6), "t": round(r.t, 3),
-            "p": round(r.p, 5), "n": r.n, "spec": r.spec}
+    # Keep the precision used for sign, p-value and practical threshold decisions.
+    return {"coef": r.coef, "se": r.se, "t": r.t, "p": r.p, "n": r.n, "spec": r.spec,
+            "ci95": [r.coef - 1.96 * r.se, r.coef + 1.96 * r.se]}

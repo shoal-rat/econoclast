@@ -162,11 +162,11 @@ BLADES: tuple[Blade, ...] = (
 
 BANDS: tuple[Band, ...] = (
     Band(15, "stat", "Imperator stat", "The Emperor stands", "皇帝屹立",
-         "No material wound. The headline result held against every blade.",
-         "没有实质伤口。核心结论顶住了每一刃。", "defiant"),
+         "Low measured fragility within the completed checks. Review any separate conduct findings.",
+         "在已做检查中，主张脆弱度低。另见具体行为判定。", "defiant"),
     Band(35, "laesus", "Laesus", "Grazed", "擦伤",
-         "Small cuts. The headline result is probably safe.",
-         "几道小口子，核心结论大概率无恙。", "idle"),
+         "Review the affected estimates and the limits of the checks.",
+         "请核对受影响的估计、证据及审查范围。", "idle"),
     Band(60, "vulneratus", "Vulneratus", "Wounded", "负伤",
          "Real wounds. The result may not survive a hostile referee.",
          "伤口是真的，结论未必扛得住严苛的审稿人。", "wounded"),
@@ -191,15 +191,14 @@ class Seal:
 # The decree's seal: the integrity of the paper, judged apart from how fragile its result is.
 SEALS: tuple[Seal, ...] = (
     Seal("integrum", "Sigillum integrum", "Seal intact", "封印完好",
-         "No sign of fabricated numbers, rewritten versions, undisclosed data steps or spin.",
-         "没有发现编造的数字、被改写的版本、未披露的数据操作或粉饰。"),
+         "No qualifying flag among the completed checks. See gaps in the audit.",
+         "已完成的检查未发现达到标准的异常。请参阅未核实事项。"),
     Seal("dubium", "Sigillum dubium", "Seal questioned", "封印存疑",
-         "Some integrity flags deserve a human look; each may have an innocent explanation.",
-         "有些诚信疑点值得人工核查，每一处都可能有无辜的解释。"),
+         "Check the specific evidence, leading mechanism and decisive next test for each finding.",
+         "逐项查看证据、最可能的成因和可改变判断的检验。"),
     Seal("fractum", "Sigillum fractum", "Seal broken", "封印破损",
-         "Serious integrity flags: numbers that cannot be true, data or versions bent toward the conclusion. "
-         "A hypothesis to verify with the authors, not an accusation.",
-         "严重的诚信疑点：不可能成立的数字、朝结论方向弯折的数据或版本。这是需要向作者核实的假设，不是指控。"),
+         "A serious issue affects the evidence. Read the separate assessment of its cause.",
+         "重大问题影响证据可信度。成因须参阅独立的机制分析。"),
 )
 INTEGRITY_BLADES = ("abacus", "falsum", "speculum", "palimpsestus", "fucus")
 

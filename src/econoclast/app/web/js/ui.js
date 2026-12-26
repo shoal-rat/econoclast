@@ -1,16 +1,26 @@
 // The chrome around the wall: the procession frieze, the chronicle, the HUD and the plea.
 
 import { api, isNative } from "./bridge.js";
-import { escapeHtml } from "./director.js";
+import { Director, escapeHtml, fragility } from "./director.js";
 import { attemptLabel, bandFor, bandText, blurb, bladeName, getLang, getWorld, regionLabel, stationName, t } from "./i18n.js";
 
 const getLangText = (x) => (getLang() === "zh" ? x.zh : x.en);
+
+// Only a completed, sufficiently supported assessment has a verdict band.
+export function scoreView(f = {}, audit = {}) {
+  const provisional = audit?.provisional || audit?.withdrawn;
+  const score = !provisional && Number.isFinite(f?.score) && !(f.limited && f.score === 0) ? f.score : null;
+  const band = score !== null && !f.limited ? bandFor(score) : null;
+  const label = audit?.withdrawn ? t("withdrawn_verdict") : audit?.provisional ? t("provisional")
+    : band ? bandText(band) : t("limited_evidence");
+  return { score, band, label };
+}
 
 // The seal follows the integrity blades exactly as the engine's score does.
 export function sealFor(wounds) {
   const w = getWorld();
   const blades = (w && w.integrity_blades) || [];
-  const integ = wounds.filter((x) => blades.includes(x.blade));
+  const integ = wounds.filter((x) => blades.includes(x.blade) && !["insufficient_evidence", "reasonable_dispute"].includes(x.data?.classification));
   if (integ.some((x) => ["high", "critical"].includes(x.severity) && (x.effective_confidence ?? x.confidence) >= 0.6)) return "fractum";
   if (integ.some((x) => x.severity !== "info")) return "dubium";
   return "integrum";
@@ -30,6 +40,47 @@ export function toast(msg, ms = 3200) {
   clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove("show"), ms);
 }
 
+// Use the same event path for live, resumed and replayed cases. The opening backdrop
+// alone is not evidence that the paper was acquired or that any station was visited.
+export class ReviewDirector extends Director {
+  signal(ev) {
+    if (ev.kind === "station") {
+      this.ui.frieze.visit(ev.station);
+      // Keep the clock running without the legacy assumption that prior steps finished.
+      return super.signal({ kind: "pulse", ts: ev.ts });
+    }
+    if (ev.kind === "acquired" && ev.ok && ev.what === "paper") this.ui.frieze.visit("classis");
+    if (ev.kind === "verdict") this.ui.frieze.visit("curia");
+    super.signal(ev);
+  }
+
+  // Keep the live tally consistent with the final report when evidence is revised.
+  async wound(ev, instant) {
+    const w = ev.wound;
+    if (w.id) this.wounds = this.wounds.filter((old) => old.id !== w.id);
+    if (w.data?.classification === "insufficient_evidence") {
+      this.score = fragility(this.wounds);
+      this.ui.hud(this.wounds, this.parries, this.score);
+      this.ui.seal(this.wounds);
+      return;
+    }
+    return super.wound(ev, instant);
+  }
+
+  async verdictEv(ev, instant) {
+    const { fragility: f, audit } = ev.verdict;
+    const { score, band, label } = scoreView(f, audit);
+    if (band) return super.verdictEv(ev, instant);
+    this.verdict = ev.verdict;
+    this.score = score;
+    this.ui.hud(this.wounds, this.parries, score);
+    this.ui.seal(this.wounds, {});
+    if (this.station !== "curia") await this.enter("curia", "", instant);
+    this.st.pose("sen1", "old_libra", { dissolve: !instant });
+    this.ui.medallion({ score, limited: true, label }, instant);
+  }
+}
+
 // ---------------------------------------------------------------- frieze
 export class Frieze {
   constructor(el) { this.el = el; this.cur = null; this.seen = new Set(); this.render(); }
@@ -44,8 +95,12 @@ export class Frieze {
     this.refresh();
   }
   reset() { this.cur = null; this.seen.clear(); this.refresh(); }
+  visit(key) {
+    if (this.seen.has(key) || !getWorld()?.stations.some((s) => s.key === key)) return;
+    this.seen.add(key);
+    this.refresh();
+  }
   set(key, note) {
-    if (this.cur) this.seen.add(this.cur);
     this.cur = key;
     this.note = note;
     this.refresh();
@@ -53,12 +108,10 @@ export class Frieze {
   refresh() {
     const w = getWorld();
     if (!w) return;
-    const order = w.stations.map((s) => s.key);
-    const ci = order.indexOf(this.cur);
     this.el.querySelectorAll(".station").forEach((el) => {
-      const k = el.dataset.k, i = order.indexOf(k);
+      const k = el.dataset.k;
       el.classList.toggle("now", k === this.cur);
-      el.classList.toggle("done", this.seen.has(k) || (ci > i && i >= 0));
+      el.classList.toggle("done", this.seen.has(k) && k !== this.cur);
       const n = stationName(k);
       el.title = `${n.latin} · ${n.tr}\n${n.act}`;
     });
@@ -129,6 +182,9 @@ export class Chronicle {
     } else if (k === "viae" && ev.status === "done") {
       const s = ev.summary || {};
       this.li("c-card info", `<div class="k">Mille Viae</div><div class="t">${s.n_specs_run} ${t("roads")} · ${Math.round((s.share_significant_expected_sign || 0) * 100)}% ${t("sig_share")}</div>`);
+    } else if (k === "intel" && ev.about === "claim_review") {
+      this.li("c-card info", "<div class=k>" + (getLang() === "zh" ? "主张复核" : "Claim review") +
+        "</div><div class=t>" + escapeHtml(ev.review.reconciliation) + "</div>");
     } else if (k === "intel" && ev.about === "field") {
       this.li("c-card info", `<div class="k">Forum · ${t("field_brief")}</div><div class="t">${escapeHtml(ev.field || "")}</div>
         <q>${escapeHtml(ev.setting || "")}</q>`);
@@ -168,6 +224,8 @@ export class Chronicle {
       this.li("c-card", `<div class="k">${t(ev.status)}</div><div class="t">${escapeHtml(why)}</div>${err}`);
     } else if (k === "case.resumed") {
       this.li("c-card info", `<div class="k">${t("resumed")} · ${attemptLabel(ev.attempt)}</div><div class="t">${escapeHtml(t(`why_${ev.reason}`))}</div>`);
+    } else if (k === "tool.blocked") {
+      this.li("c-card", `<div class="k">${t("tool_permission")}</div><div class="t err">${escapeHtml(ev.tool)}</div>`);
     } else if (k === "agent.error") {
       this.li("c-card", `<div class="k">${t("agent_error")}</div><div class="t err">${escapeHtml(ev.text || "")}</div>`);
     } else if (k === "retry.wait") {
@@ -189,8 +247,10 @@ export function sevDots(sev) {
 export class Hud {
   constructor() { this.tiles = $("#wound-tiles"); this.fill = $("#halo-fill"); this.num = $("#halo-num"); this.decree = $("#decree-text");
     this.sealEl = $("#seal"); }
-  reset() { this.tiles.innerHTML = ""; this.set([], [], 0); this.decree.textContent = "—"; this.seal("integrum"); }
+  reset() { this.set([], [], null); this.decree.textContent = "—"; this.seal(null); }
   seal(key) {
+    this.sealEl.style.display = key ? "" : "none";
+    if (!key) return;
     const w = getWorld();
     const s = ((w && w.seals) || []).find((x) => x.key === key) || { latin: "", en: "", zh: "" };
     this.sealEl.className = `seal-ind ${key}`;
@@ -200,8 +260,8 @@ export class Hud {
   set(wounds, parries, score) {
     this.tiles.innerHTML = wounds.map((w) => `<i class="${w.severity}" title="${escapeHtml(w.title)}"></i>`).join("") +
       parries.map((p) => `<i class="parry" title="${escapeHtml(p.note)}"></i>`).join("");
-    this.fill.style.width = `${Math.min(100, score)}%`;
-    this.num.textContent = Math.round(score);
+    this.fill.style.width = `${Number.isFinite(score) ? Math.min(100, score) : 0}%`;
+    this.num.textContent = Number.isFinite(score) ? Math.round(score) : "—";
   }
 }
 
@@ -264,13 +324,13 @@ export function toB64(file) {
 
 // -------------------------------------------------------------- verdict
 export function medallion(stage, f, instant) {
-  const b = bandFor(f.score);
+  const { score, band: b, label } = scoreView(f);
   const el = document.createElement("div");
   el.className = "medallion";
   const sealKey = f.seal || "integrum";
-  const sl = ((getWorld() || {}).seals || []).find((x) => x.key === sealKey);
-  el.innerHTML = `<div><div class="score">${Math.round(f.score)}</div><div class="latin">${b ? b.latin : ""}</div>
-    <div class="tr">${escapeHtml(bandText(b))}</div>
+  const sl = b && ((getWorld() || {}).seals || []).find((x) => x.key === sealKey);
+  el.innerHTML = `<div><div class="score">${score === null ? "—" : Math.round(score)}</div><div class="latin">${b ? b.latin : t("fragility")}</div>
+    <div class="tr">${escapeHtml(f.label || label)}</div>
     ${sl ? `<div class="seal-line ${sealKey}">${escapeHtml(sl.latin)} · ${escapeHtml(getLangText(sl))}</div>` : ""}</div>`;
   stage.ov.querySelectorAll(".medallion").forEach((x) => x.remove());
   stage.ov.appendChild(el);
@@ -296,9 +356,10 @@ export class Clepsydra {
     const $q = (c) => this.el.querySelector(c);
     const n = stationName(s.station);
     $q(".cl-st").textContent = n.latin;
-    $q(".cl-steps").textContent = s.totalHere ? `${s.doneHere}/${s.totalHere}` : "";
-    $q(".cl-pct").textContent = `${Math.round(s.overall * 100)}%`;
-    $q(".water").style.height = `${Math.max(4, s.overall * 100)}%`;
+    const visited = this.d.ui.frieze.seen.size, total = getWorld().stations.length;
+    $q(".cl-steps").textContent = t("visited_stations");
+    $q(".cl-pct").textContent = `${visited}/${total}`;
+    $q(".water").style.height = `${total ? visited * 100 / total : 0}%`;
     $q(".cl-now").innerHTML = s.activity ? `${escapeHtml(s.activity)} <em>${fmt(s.activityFor)}</em>` : "…";
     let state, cls;
     if (s.closed) { state = t(s.closed === "done" ? "cl_done" : "cl_stopped"); cls = s.closed === "done" ? "done" : "stopped"; }

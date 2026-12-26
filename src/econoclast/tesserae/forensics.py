@@ -84,14 +84,17 @@ def scan(claims: list[StatClaim], text: str) -> dict:
 
     # GRIM on reported means with N (the Sicarius must confirm the item is integer-valued)
     grim_fail = []
+    pending_means = []
     for c in claims:
         if c.mean is not None and c.n and c.decimals and not grim(c.mean, c.n, c.decimals):
-            grim_fail.append({"where": c.table or c.section, "raw": c.raw, "mean": c.mean, "n": c.n})
+            # Integer support cannot be inferred from an arbitrary PDF mean (indices, money, weights).
+            target = grim_fail if c.meta.get("integer_support") else pending_means
+            target.append({"where": c.table or c.section, "raw": c.raw, "mean": c.mean, "n": c.n})
     if grim_fail:
         flags.append({"test": "GRIM", "hint": "medium",
                       "issue": f"{len(grim_fail)} reported mean(s) cannot come from integer data of that N",
                       "evidence": grim_fail[:12],
-                      "caveat": "Only meaningful if the variable is integer-valued (counts, Likert items)."})
+                      "caveat": "Assumes unweighted integer observations and the stated N."})
 
     # p-values: reported, and implied by coef/se
     ps = [c.p_value for c in claims if c.p_value is not None and c.p_comparator == "=" and 0 < c.p_value < 1]
@@ -107,7 +110,7 @@ def scan(claims: list[StatClaim], text: str) -> dict:
                       "issue": (f"{cal_t['over']} t-statistics in [1.96, 2.16) against {cal_t['under']} in "
                                 f"[1.76, 1.96): bunching just past significance (p = {cal_t['p_excess']})"),
                       "evidence": cal_t,
-                      "caveat": "Bunching is a property of a body of results; a single paper has few tests."})
+                      "caveat": "Small or correlated test sets limit the bunching inference."})
     if n_p >= 8 and _binom_upper(just_sig, n_p) < 0.05:
         flags.append({"test": "caliper-p", "hint": "medium",
                       "issue": f"{just_sig} p-values in [.04,.05) against {just_not} in [.05,.06)",
@@ -116,7 +119,7 @@ def scan(claims: list[StatClaim], text: str) -> dict:
     if pc["flat_or_left_skewed"]:
         flags.append({"test": "p-curve", "hint": "low",
                       "issue": (f"significant p-values are not right-skewed ({pc['share_below_025']:.0%} below "
-                                f".025 of {pc['n_significant']}), the shape p-hacking leaves"),
+                                f".025 of {pc['n_significant']}). Reported and implied p-values may overlap."),
                       "evidence": pc})
 
     # the same coefficient and standard error printed in different places
@@ -126,19 +129,16 @@ def scan(claims: list[StatClaim], text: str) -> dict:
         flags.append({"test": "repeated-estimates", "hint": "low",
                       "issue": f"{len(dup)} coefficient/SE pair(s) appear three or more times",
                       "evidence": dup[:10],
-                      "caveat": "Often legitimate (a baseline repeated across tables); check the columns differ."})
+                      "caveat": "Compare column definitions for a shared baseline."})
 
     # terminal digits of printed decimals
     nums = re.findall(r"(?<![\w.])-?\d+\.\d{2,}(?![\d])", text)
     td = terminal_digits(nums)
-    if td.get("suspect"):
-        flags.append({"test": "terminal-digits", "hint": "low",
-                      "issue": f"last digits of {td['n']} printed numbers are far from uniform (p = {td['p']})",
-                      "evidence": td["counts"],
-                      "caveat": "Weak on its own: rounding conventions and repeated numbers distort it."})
-
+    # Mixed text, identifiers and rounded table cells have no uniform-digit null.
+    # Preserve the exploratory distribution without turning it into an integrity finding.
+    td["scope"] = "Descriptive distribution of printed decimals, including repeats."
     return {"n_claims": len(claims), "n_p_values": len(ps_all), "flags": flags,
-            "summary": {"caliper_t": cal_t, "caliper_p": {"just_significant": just_sig, "just_not": just_not},
+            "summary": {"means_requiring_integer_support": pending_means[:12], "caliper_t": cal_t, "caliper_p": {"just_significant": just_sig, "just_not": just_not},
                         "p_curve": pc, "terminal_digits": {k: v for k, v in td.items() if k != "counts"}}}
 
 

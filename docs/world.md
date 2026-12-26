@@ -59,13 +59,13 @@ The fragility score (0-100) is read as the Emperor's fate:
 
 ## The seal
 
-Integrity is judged apart from fragility. The integrity blades (abacus, falsum, speculum, palimpsestus, fucus) set the seal on the decree:
+Integrity is judged apart from fragility. The seal covers integrity blades and explicit conduct findings on any blade.
 
 | Seal | | 中文 | Meaning |
 |---|---|---|---|
-| **Sigillum integrum** | Seal intact | 封印完好 | No sign of fabricated numbers, rewritten versions, undisclosed data steps or spin. |
-| **Sigillum dubium** | Seal questioned | 封印存疑 | Some integrity flags deserve a human look; each may have an innocent explanation. |
-| **Sigillum fractum** | Seal broken | 封印破损 | Serious integrity flags: numbers that cannot be true, data or versions bent toward the conclusion. A hypothesis to verify with the authors, not an accusation. |
+| **Sigillum integrum** | Seal intact | 封印完好 | No qualifying flag among the completed checks. See gaps in the audit. |
+| **Sigillum dubium** | Seal questioned | 封印存疑 | Check the specific evidence, leading mechanism and decisive next test for each finding. |
+| **Sigillum fractum** | Seal broken | 封印破损 | A serious issue affects the evidence. Read the separate assessment of its cause. |
 
 ## The figures on the wall
 
