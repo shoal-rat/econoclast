@@ -5,6 +5,8 @@ All notable changes to Econoclast are documented here. Format follows
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-27 · Blind justice
+
 ### Added
 - Review a folder, a list or a CSV as separate cases with a resumable queue, an offline numerical
   screen and a batch index. The command line can run up to three Max cases concurrently.
@@ -51,6 +53,8 @@ All notable changes to Econoclast are documented here. Format follows
 
 ### Changed
 - An honest mistake leaves the seal questioned at most, never broken.
+- A successful reproduction no longer counts in a paper's favour: it speaks for the code, not for the data. The agent also
+  says what a change bought before it calls it fraud.
 - Near-certainty is printed as 99.7% or >99.9%, never as 100%.
 - One `parry` call can clear several blades.
 - Duplicate rows are flagged only when there are more than chance gives on a short form.

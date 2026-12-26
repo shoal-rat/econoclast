@@ -52,7 +52,20 @@ For this test there was no agent, no web and no news. Each check got one spreads
 
 **What about honest papers?** The signing and the deadline experiments were both rerun later, and the new data are public too. The same checks went through all eight of those datasets and raised no serious flag.
 
-Most of these traces were first found by people, above all by [Data Colada](https://datacolada.org), and we wrote several of the checks with their files open. So the table shows that the checks work. It does not say how often they will catch a fake that nobody has seen yet. [What is known about each case, who disputes it, and how to rerun the table](docs/real-cases.md)
+Most of these traces were first found by people, above all by [Data Colada](https://datacolada.org), and we wrote several of the checks with their files open. So the table shows that the checks work. For fakes that nobody had seen, there are the blind tests below. [What is known about each case, who disputes it, and how to rerun the table](docs/real-cases.md)
+
+## Then we gave it papers nobody had seen
+
+Other agents wrote 24 complete papers and drew lots for which to fake. The answers were sealed before the first hunt, and for some papers the hunter got nothing but the printed tables.
+
+| | Papers | What it said |
+|:--|--:|:--|
+| Faked | 17 | 16 named as fabricated or manipulated, 1 called suspicious |
+| Honest, most with a small slip planted | 7 | 7 cleared |
+
+It recognised a "Chinese factory survey" as Michigan data from the 1980s with the wages multiplied by 2.86, and a "northern county" as London in 1899. The one it did not quite dare to name was a survey written entirely by a random number generator. When a new one came up in the second round, it did.
+
+It also hunted five retracted papers from the real world: two it called fabricated, three suspicious. [Every paper, every ruling and what the tests cannot show](docs/blind-tests.md)
 
 ## Think like the forger
 
@@ -147,7 +160,7 @@ The agent appears as the *Sicarius*, a hooded assassin who steps out of a Ravenn
 
 ## Before you go public
 
-Reports stay on your computer. The probabilities are the agent's judgment and have not been calibrated against papers of known guilt. So before you post, rerun the decisive check from the case folder and read the quotes in context. A finding someone else can reproduce is far harder to wave away.
+Reports stay on your computer. The probabilities are the agent's judgment. In [blind tests](docs/blind-tests.md) they pointed the right way, but 24 papers are too few to promise that 90% means nine times in ten. A successful replication does not clear a paper either: altered data reproduce perfectly. So before you post, rerun the decisive check from the case folder and read the quotes in context. A finding someone else can reproduce is far harder to wave away.
 
 The agent browses the web, downloads files and runs its own code. If your material is confidential, use `--no-research` (Codex only), which limits it to the files you supply and still sends them to the model service. [What the agent can access](docs/autonomy.md)
 
