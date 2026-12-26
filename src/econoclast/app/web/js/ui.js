@@ -199,7 +199,7 @@ export class Chronicle {
       const scope = { data: "data_screen", table: "table_screen" }[ev.scope] || "paper_screen";
       const head = ev.about === "forensics" ? `Falsum · ${t(scope)}${ev.scope === "table" ? " · " + escapeHtml(ev.file || "") : ""}`
         : ev.about === "versions" ? `Palimpsestus · ${escapeHtml(ev.earlier)} → ${escapeHtml(ev.later)}` : `Codex · ${t("code_audit")}`;
-      const body = ev.about === "forensics" ? `${ev.n_flags} ${t("flags")}${(ev.tests || []).length ? ": " + escapeHtml(ev.tests.map(screenName).join(getLang() === "zh" ? "、" : ", ")) : ""}`
+      const body = ev.about === "forensics" ? `${ev.n_flags} ${t(ev.n_flags === 1 ? "flag" : "flags")}${(ev.tests || []).length ? ": " + escapeHtml(ev.tests.map(screenName).join(getLang() === "zh" ? "、" : ", ")) : ""}`
         : ev.about === "versions" ? `${ev.rewritten} ${t("rewritten")} · ${ev.removed} ${t("removed")} · ${ev.added} ${t("added")}`
           : `${ev.n_steps} ${t("data_steps")} · ${ev.n_files} ${t("files")}`;
       this.li("c-card info", `<div class="k">${head}</div><div class="t">${body}</div>`);

@@ -4,11 +4,15 @@ Written from the forger's chair. Copy a block of rows to save work, and the bloc
 Copy it and add noise so nobody notices, and every copy has one neighbour that is far too close.
 Draw the data from a random generator, and it is too normal, too independent and too complete.
 Move rows into the winning group, and the file remembers the old order. Delete the rows that hurt,
-and the ids have holes. Each screen looks for one of those moves, reports the rows, and shows what
-the headline looks like without them.
+and the ids have holes. Type over a few totals, and they no longer add up. Each screen looks for one
+of those moves, reports the rows, and shows what the headline looks like without them.
 
-References: Simonsohn, Simmons & Nelson, Data Colada (sorting, calcChain); Broockman, Kalla & Aronow
-(2015) on LaCour; Kuriakose & Robbins (2016) near-duplicate interviews; Facco et al. (2017) TwoNN.
+Several screens were written against datasets behind retracted papers (tools/dev/real_cases.py runs
+them): Shu et al. (2012) and Ariely & Wertenbroch (2002).
+
+References: Simonsohn, Simmons & Nelson, Data Colada 98, 109, 138, 139 (sorting, calcChain, fonts,
+uniform change, vanished rounding, twins, retyped grades); Broockman, Kalla & Aronow (2015) on LaCour;
+Kuriakose & Robbins (2016) near-duplicate interviews; Facco et al. (2017) TwoNN.
 """
 
 from __future__ import annotations
@@ -77,9 +81,35 @@ def copied_blocks(df, id_cols: list[str] | None = None) -> list[dict]:  # noqa: 
              "length": b["run"][2], "columns": sorted(set(b["columns"]))} for b in blocks]
 
 
+def _families(df, id_cols: list[str] | None = None, least: int = 2) -> dict[str, list]:  # noqa: ANN001
+    """Columns that repeat one measurement: names equal but for their number (minutes1, minutes2, minutes3)."""
+    out: dict[str, list] = {}
+    for c in df.columns:
+        if c in (id_cols or []) or not _numeric(df[c]) or df[c].nunique() < 5:
+            continue
+        stem = re.sub(r"\d+", "#", str(c))
+        if "#" in stem and sum(ch.isalpha() for ch in stem) >= 3:
+            out.setdefault(stem, []).append(c)
+    return {k: v for k, v in out.items() if len(v) >= least}
+
+
 def noisy_copies(df, id_cols: list[str] | None = None, treatment: str = "", outcome: str = "") -> dict:  # noqa: ANN001
-    """Rows copied and then jittered. In honest data the ratio of the distances to a row's first and second
-    neighbour follows a power law set by the dimension of the data; a jittered copy sits absurdly close."""
+    """Rows copied and then jittered, in the whole file or in one family of columns (the baseline readings of
+    every car) when the noise only spared that."""
+    best = _jittered_twins(df, id_cols, treatment, outcome)
+    for cols in _families(df, id_cols, 3).values():
+        for k in range(len(cols), 2, -1):
+            part = df[cols[:k]].dropna()
+            if 40 <= len(part) < len(df) or k == len(cols) and len(part) >= 40:
+                found = _jittered_twins(part, None, "", "", least=40)
+                if found.get("suspect") and (not best.get("suspect") or found["p"] < best["p"]):
+                    best = found
+    return best
+
+
+def _jittered_twins(df, id_cols, treatment, outcome, least: int = 60) -> dict:  # noqa: ANN001
+    """In honest data the ratio of the distances to a row's first and second neighbour follows a power law set by
+    the dimension of the data; a jittered copy sits absurdly close."""
     from scipy.spatial import cKDTree
     from scipy.stats import binom
 
@@ -88,25 +118,27 @@ def noisy_copies(df, id_cols: list[str] | None = None, treatment: str = "", outc
             and df[c].nunique() >= 5 and df[c].notna().mean() > 0.9]
     fine = [c for c in cols if df[c].nunique() >= 0.3 * len(df)]
     sub = df[cols].dropna()
-    if len(fine) < 3 or not 60 <= len(sub) <= 50_000:
+    if len(fine) < 3 or not least <= len(sub) <= 50_000:
         return {"ran": False, "reason": "needs 60+ rows and three finely measured columns"}
     ranks = sub.rank().to_numpy() / len(sub)  # ranks: skewed columns and outliers cannot dominate
     unit = df.loc[sub.index, id_cols[0]].to_numpy() if id_cols and id_cols[0] in df.columns else np.arange(len(sub))
     dist, near = cKDTree(ranks).query(ranks, k=min(12, len(sub) - 1))
     other = unit[near] != unit[:, None]  # later waves of the same unit are supposed to be close
     other[:, 0] = False
-    enough = other.sum(axis=1) >= 2
-    first = np.where(enough, other.argmax(axis=1), 0)
-    rest = other.copy()
-    rest[np.arange(len(rest)), first] = False
-    second = rest.argmax(axis=1)
+    enough = other.sum(axis=1) >= 3
     at = np.arange(len(dist))
-    d1, d2 = dist[at, first], dist[at, second]
-    ok = enough & (d1 > 0) & (d2 > 0)
-    if ok.sum() < 50:
+    order = np.argsort(~other, axis=1, kind="stable")[:, :3]  # the first three neighbours from another unit
+    first = np.where(enough, order[:, 0], 0)
+    d1, d2, d3 = dist[at, first], dist[at, order[:, 1]], dist[at, order[:, 2]]
+    ok = enough & (d1 > 0) & (d2 > 0) & (d3 > 0)
+    if ok.sum() < min(50, least):
         return {"ran": False, "reason": "too few comparable rows"}
     ratio = d1[ok] / d2[ok]
-    dim = max(1.0, math.log(2) / max(1e-9, -math.log(float(np.median(ratio)))))
+    # Dimension from the first pair of neighbours and from the second pair, where a single twin cannot distort it.
+    # An honest file gives both about the same; a file made of twins collapses the first.
+    near_dim = math.log(2) / max(1e-9, -math.log(float(np.median(ratio))))
+    next_dim = math.log(2) / max(1e-9, -2 * math.log(float(np.median(d2[ok] / d3[ok]))))
+    dim = max(1.0, next_dim if near_dim < 0.6 * next_dim else near_dim)
     tail = ratio ** dim  # uniform on (0, 1) for honest rows
     p, cut, hits = min(((float(binom.sf(int((tail < c).sum()) - 1, int(ok.sum()), c)), c, np.flatnonzero(ok)[tail < c])
                         for c in (1e-2, 1e-3, 1e-4)), key=lambda r: r[0])
@@ -222,6 +254,232 @@ def shifted_copies(df, treatment: str = "", outcome: str = "", id_cols: list[str
     return best
 
 
+def _decimals(x: np.ndarray) -> int:
+    text = [repr(float(v)) for v in x[:400]]
+    return max((len(t.split(".")[1]) if "e" not in t and not t.endswith(".0") else 0) for t in text)
+
+
+def broken_formulas(df, id_cols: list[str] | None = None) -> list[dict]:  # noqa: ANN001
+    """A computed column (a grade, an index, a payment) that follows one exact formula of its neighbours, except in
+    the rows where somebody typed over the result. Least absolute deviations find the formula through the edits."""
+    from scipy.optimize import linprog
+
+    cols = [c for c in df.columns if c not in (id_cols or []) and _numeric(df[c]) and not _ID.search(str(c))
+            and df[c].notna().mean() > 0.9 and df[c].nunique() >= 2]
+    n = len(df)
+    if n < 40 or len(cols) < 3:
+        return []
+    out: list[dict] = []
+    tried = [c for c in cols if df[c].nunique() >= max(10, 0.1 * min(n, 300))]
+    for y in tried[-25:]:
+        spot = cols.index(y)
+        near = sorted((c for c in cols if c != y), key=lambda c: abs(cols.index(c) - spot))[:14]
+        full = df[[y, *near]].dropna().astype(float)
+        if len(full) < 40:
+            continue
+        some = full if len(full) <= 300 else full.sample(300, random_state=0)
+        scale = full.std().replace(0, 1.0)
+        a = np.column_stack([some[c] / scale[c] for c in near] + [np.ones(len(some))])
+        b = (some[y] / scale[y]).to_numpy()
+        m, k = a.shape
+        fit = linprog(np.r_[np.zeros(k), np.ones(2 * m)], A_eq=np.hstack([a, np.eye(m), -np.eye(m)]), b_eq=b,
+                      bounds=[(None, None)] * k + [(0, None)] * 2 * m, method="highs", options={"time_limit": 3.0})
+        if fit.x is None:
+            continue
+        beta = fit.x[:k]
+        used = [c for c, v in zip(near, beta, strict=False) if abs(v) > 1e-6]
+        places = _decimals(full[y].to_numpy())
+        loose = min(0.51 * 10.0 ** -places, 0.02 * float(scale[y])) if places <= 4 else 1e-6 * float(scale[y])
+        made = (np.column_stack([full[c] / scale[c] for c in near] + [np.ones(len(full))]) @ beta) * float(scale[y])
+        gap = full[y].to_numpy() - made
+        exact = np.abs(gap) <= loose + 1e-9
+        kept, odd = full[y][exact], np.flatnonzero(~exact)
+        if len(used) < 2 or not 3 <= len(odd) <= 0.2 * len(full) or exact.sum() < max(20, 2 * (len(used) + 1)):
+            continue  # more exceptions than that is a second rule, not a hand
+        if (np.abs(gap[odd]) < 0.02 * float(scale[y])).mean() > 0.2:
+            continue  # rounding, not retyping
+        if kept.nunique() < 10 or kept.value_counts(normalize=True).iloc[0] > 0.5:
+            continue
+        whole = float(np.mean(np.abs(gap[odd] - np.round(gap[odd])) < 0.01))
+        out.append({"column": str(y), "formula": {str(c): round(float(v * scale[y] / scale[c]), 6)
+                                                  for c, v in zip(near, beta, strict=False) if abs(v) > 1e-6},
+                    "constant": round(float(beta[-1] * scale[y]), 6), "rows_that_follow_it": int(exact.sum()), "of": len(full), "broken": len(odd),
+                    "broken_rows": [int(full.index[i]) for i in odd[:60]], "gaps": [round(float(gap[i]), 4) for i in odd[:60]],
+                    "share_of_gaps_that_are_whole_numbers": round(whole, 2), "_formula_value": {int(full.index[i]): float(made[i]) for i in odd}})
+    # one broken identity shows up once for every column in it: keep the version that breaks in the fewest rows, last column first
+    out.sort(key=lambda f: (len(f["broken_rows"]), -cols.index(next(c for c in cols if str(c) == f["column"]))))
+    kept_: list[dict] = []
+    for f in out:
+        if not any({f["column"], *f["formula"]} & {g["column"], *g["formula"]} for g in kept_):
+            kept_.append(f)
+    return kept_
+
+
+def _linked_pairs(df, id_cols: list[str] | None, least: int):  # noqa: ANN001, ANN202
+    """Two readings of the same quantity: same scale, and one predicts the other."""
+    cols = [c for c in df.columns if c not in (id_cols or []) and _numeric(df[c]) and not _ID.search(str(c))
+            and df[c].notna().sum() >= least and df[c].nunique() >= 0.3 * df[c].notna().sum()][:30]
+    for a, b in combinations(cols, 2):
+        both = df[[a, b]].dropna().astype(float)
+        if len(both) < least:
+            continue
+        x, y = both[a].to_numpy(), both[b].to_numpy()
+        mx, my = np.median(np.abs(x)), np.median(np.abs(y))
+        if min(mx, my) <= 0 or max(mx, my) > 5 * min(mx, my) or np.corrcoef(x, y)[0, 1] < 0.3:
+            continue
+        yield a, b, x, y, both.index
+
+
+def flat_changes(df, id_cols: list[str] | None = None) -> list[dict]:  # noqa: ANN001
+    """Change between two readings that is spread evenly from nothing to a ceiling, and never beyond: the shape of
+    RANDBETWEEN, not of people. Real change bunches up and has a tail."""
+    from scipy import stats
+
+    out = []
+    for a, b, x, y, _ in _linked_pairs(df, id_cols, 500):
+        d = y - x
+        low, high = float(d.min()), float(d.max())
+        if high - low <= 0 or len(np.unique(d)) < 100:
+            continue
+        p = float(stats.kstest((d - low) / (high - low), "uniform").pvalue)
+        if p > 0.05:
+            out.append({"columns": [str(a), str(b)], "rows": len(d), "smallest_change": low, "largest_change": high,
+                        "p_uniform": round(p, 3), "in_the_top_tenth_of_the_range": int((d > low + 0.9 * (high - low)).sum())})
+    return out
+
+
+def vanished_rounding(df, id_cols: list[str] | None = None) -> list[dict]:  # noqa: ANN001
+    """People who rounded the first reading and all became exact in the second."""
+    from scipy.stats import binom
+
+    out, seen = [], set()
+    for a, b, x, y, _ in _linked_pairs(df, id_cols, 200):
+        if (x != np.round(x)).any() or (y != np.round(y)).any():
+            continue
+        for unit in (1000, 100, 10):
+            if min(np.median(np.abs(x)), np.median(np.abs(y))) < 20 * unit or len(x) < 20 * unit / 10:
+                continue
+            hits = {c: int((v % unit == 0).sum()) for c, v in ((a, x), (b, y))}
+            p = {c: float(binom.sf(h - 1, len(x), 1 / unit)) for c, h in hits.items()}
+            for round_, plain in ((a, b), (b, a)):
+                if p[round_] < 1e-9 and hits[round_] >= 3 * max(1, hits[plain]) and p[plain] > 0.05 and plain not in seen:
+                    seen.add(plain)
+                    out.append({"rounded": str(round_), "not_rounded": str(plain), "multiple_of": unit, "rows": len(x),
+                                "multiples_in_rounded": hits[round_], "multiples_in_the_other": hits[plain],
+                                "expected_by_chance": round(len(x) / unit, 1)})
+    return out
+
+
+_GUESSED = re.compile(r"minute|hour|time.?spent|spent|estimate|guess|duration|分钟|小时|时长", re.I)
+
+
+def unrounded_guesses(df, id_cols: list[str] | None = None) -> list[dict]:  # noqa: ANN001
+    """Minutes, hours and guesses people gave from memory, with no more round numbers than a die would throw."""
+    from scipy.stats import binom
+
+    out = []
+    families = _families(df, id_cols, 1) or {}
+    single = {str(c): [c] for c in df.columns if _numeric(df[c]) and c not in {x for v in families.values() for x in v}}
+    for name, cols in {**families, **single}.items():
+        if not _GUESSED.search(name):
+            continue
+        x = np.concatenate([df[c].dropna().astype(float).to_numpy() for c in cols])
+        x = x[x >= 10]
+        if len(x) < 100 or (x != np.round(x)).any() or np.ptp(x) < 20:
+            continue
+        fives = int((x % 5 == 0).sum())
+        if float(binom.cdf(fives, len(x), 0.35)) < 0.001:
+            out.append({"columns": [str(c) for c in cols], "answers": len(x), "multiples_of_5": fives,
+                        "expected_from_a_random_generator": round(len(x) / 5, 1)})
+    return out
+
+
+def answer_twins(df, treatment: str = "", id_cols: list[str] | None = None) -> dict | None:  # noqa: ANN001
+    """People who gave the same numbers three questions running, again and again: a block of answers was reused and
+    the columns around it were filled in fresh. The giveaway is a constant step between the twins."""
+    from scipy.stats import poisson
+
+    n = len(df)
+    cols = [c for c in df.columns if c not in {*(id_cols or []), treatment} and _numeric(df[c]) and df[c].nunique() >= 5
+            and df[c].notna().mean() > 0.9 and not _ID.search(str(c))]
+    if n < 30 or n > 20_000 or len(cols) < 4:
+        return None
+
+    def number(c) -> np.ndarray | None:  # noqa: ANN001
+        v = df[c].astype(str).str.extract(r"(\d+)$")[0].astype(float)
+        return v.to_numpy() if v.notna().all() and v.nunique() > 0.9 * n else None
+
+    ids = next((v for c in [*(id_cols or []), *(c for c in df.columns if _ID.search(str(c)))] if c in df.columns
+                and (v := number(c)) is not None), np.arange(n, dtype=float))
+    alike = {c: float((df[c].value_counts() ** 2).sum() - n) / 2 for c in cols}  # pairs that agree on one column
+    best = None
+    for i in range(len(cols) - 2):
+        a, b, c = trio = cols[i:i + 3]
+        if (df[trio].nunique() < 0.15 * min(n, 200)).any():
+            continue
+        groups = [g.index.to_numpy() for _, g in df.dropna(subset=trio).groupby(trio, observed=True) if len(g) > 1]
+        pairs = [(int(g[j]), int(g[j + 1])) for g in groups for j in range(len(g) - 1)]
+        if len(pairs) < 4 or len(pairs) > n / 2:
+            continue
+        # chance, granting the authors that neighbouring answers go together
+        ab = float((df.groupby([a, b], observed=True).size() ** 2).sum() - n) / 2
+        bc = float((df.groupby([b, c], observed=True).size() ** 2).sum() - n) / 2
+        chance = max(ab * bc / max(alike[b], 1e-9), math.prod(alike[k] for k in trio) / (n * (n - 1) / 2) ** 2)
+        steps = np.abs([ids[q] - ids[p] for p, q in pairs])
+        value, count = np.unique(steps, return_counts=True)
+        same = int(count.max())
+        odds = float(poisson.sf(len(pairs) - 1, chance))
+        lockstep = same >= 4 and same >= 0.6 * len(pairs)
+        if not (lockstep and odds < 0.05 or odds < 1e-8) or any(_structure(df, k) for k in trio):
+            continue
+        rows = sorted({r for p in pairs for r in p})
+        found = {"columns": [str(k) for k in trio], "pairs": len(pairs), "people": len(rows), "expected_pairs": round(chance, 2),
+                 "step_between_twins": float(value[count.argmax()]), "pairs_with_that_step": same, "rows": rows[:80],
+                 "p": odds}
+        if treatment in df.columns:
+            found["arms"] = {str(k): f"{int(v)} of {int((df[treatment] == k).sum())}"
+                             for k, v in df.loc[rows, treatment].value_counts().items()}
+        if best is None or found["pairs"] > best["pairs"]:
+            best = found
+    return best
+
+
+def strangers(df, id_cols: list[str] | None = None, treatment: str = "") -> list[dict]:  # noqa: ANN001
+    """The same measurement taken again and again on the same people, and the readings do not know each other."""
+    out = []
+    for stem, cols in _families(df, id_cols, 3).items():
+        part = df[cols].astype(float)
+        if treatment in df.columns:
+            part = part - part.groupby(df[treatment]).transform("mean")
+        if part.notna().all(axis=1).sum() < max(40, 0.9 * len(df)):
+            continue  # a second car or a third child is another object, not another reading
+        r = part.corr().to_numpy()[np.triu_indices(len(cols), 1)]
+        if np.isfinite(r).all() and r.mean() < 0.2 and r.max() < 0.45:
+            out.append({"columns": [str(c) for c in cols], "stem": stem, "correlations": [round(float(v), 2) for v in r],
+                        "mean": round(float(r.mean()), 2), "rows": int(part.notna().all(axis=1).sum())})
+    return out
+
+
+def twin_halves(a: np.ndarray, b: np.ndarray, splits: int = 200) -> dict:
+    """Two equally large sets of numbers, sorted and laid side by side. Two honest halves of one file drift apart;
+    a copy with noise follows its original rank by rank."""
+    size = min(len(a), len(b))
+    rng = np.random.default_rng(20260101)
+    if len(a) != size:
+        a = np.sort(rng.choice(a, size, replace=False))
+    if len(b) != size:
+        b = np.sort(rng.choice(b, size, replace=False))
+    gaps = np.sort(b) - np.sort(a)
+    apart = float(np.abs(gaps - np.median(gaps)).mean())
+    pool, honest = np.r_[a, b], []
+    for _ in range(splits):
+        mix = rng.permutation(pool)
+        g = np.sort(mix[:size]) - np.sort(mix[size:])
+        honest.append(float(np.abs(g - np.median(g)).mean()))
+    return {"n": size, "gap_between_ranks": [round(float(gaps.min()), 4), round(float(gaps.max()), 4)], "mean_drift": round(apart, 4),
+            "smallest_drift_in_random_splits": round(min(honest), 4), "splits": splits, "suspect": apart < 0.5 * min(honest)}
+
+
 def _misfits(codes: np.ndarray) -> np.ndarray:
     """The fewest rows to lift out so that the rest is in order (ascending)."""
     tails: list[int] = []
@@ -253,7 +511,7 @@ def out_of_sequence(df, id_cols: list[str] | None = None, treatment: str = "") -
 
     def id_like(c) -> bool:  # noqa: ANN001
         s = df[c].dropna()
-        if len(s) < 0.95 * n or s.nunique() < 0.9 * n:
+        if len(s) < 0.95 * n or s.nunique() < 0.9 * n or not _numeric(s) and not s.astype(str).str.contains(r"\d").mean() > 0.9:
             return False
         if c in (id_cols or []) or _ID.search(str(c)):
             return True
@@ -318,10 +576,15 @@ def near_interviews(df, id_cols: list[str] | None = None) -> dict | None:  # noq
 
 
 def carried(df, rows: list[int], treatment: str, outcome: str) -> dict | None:  # noqa: ANN001
-    """What the suspicious rows were carrying: the treatment effect with and without them."""
-    if not rows or treatment not in df.columns or outcome not in df.columns or df[treatment].nunique() != 2:
+    """What the suspicious rows were carrying: the treatment effect with and without them. With several arms, the
+    two arms that hold most of the suspicious rows."""
+    if not rows or treatment not in df.columns or outcome not in df.columns or not _numeric(df[outcome]) \
+            or not 2 <= df[treatment].nunique() <= 8:
         return None
-    a, b = sorted(df[treatment].dropna().unique())
+    marked = df.index.isin(rows)
+    held = df.loc[marked, treatment].value_counts()
+    arms = sorted(df[treatment].dropna().unique(), key=lambda g: -int(held.get(g, 0)))[:2]
+    a, b = sorted(arms)
 
     def effect(d) -> dict | None:  # noqa: ANN001
         x, y = (d.loc[d[treatment] == g, outcome].dropna().astype(float) for g in (a, b))
@@ -331,8 +594,8 @@ def carried(df, rows: list[int], treatment: str, outcome: str) -> dict | None:  
         return {"difference": round(float(y.mean() - x.mean()), 5), "t": round(float((y.mean() - x.mean()) / se), 2) if se else None,
                 "n": len(x) + len(y)}
 
-    marked = df.index.isin(rows)
-    return {"all_rows": effect(df), "without_them": effect(df[~marked]), "only_them": effect(df[marked]), "rows": len(set(rows))}
+    return {"arms": [str(a), str(b)], "all_rows": effect(df), "without_them": effect(df[~marked]),
+            "only_them": effect(df[marked]), "rows": len(set(rows))}
 
 
 # ------------------------------------------------------------------ workbook
@@ -366,18 +629,95 @@ def workbook(path: str | Path) -> dict | None:
             columns.setdefault((sheet, ref.group(1)), []).append(int(ref.group(2)))
     moved: dict[tuple[str, int], dict] = {}
     for (sheet, col), rows in columns.items():
-        steps = np.abs(np.diff(rows))
-        if len(rows) < 20 or (steps == 1).mean() < 0.8:
-            continue
-        for before, row, after in zip(rows, rows[1:], rows[2:], strict=False):
-            if 1 <= abs(before - after) <= 2 and min(abs(row - before), abs(row - after)) > 2:
-                spot = moved.setdefault((sheet, row), {"sheet": int(sheet), "row": row,
-                                                       "used_to_sit_between": sorted((before, after)), "columns": []})
-                spot["columns"].append(col)
+        for row, before, after in _out_of_turn(rows):
+            spot = moved.setdefault((sheet, row), {"sheet": int(sheet), "row": row,
+                                                   "used_to_sit_between": sorted((before, after)), "columns": []})
+            spot["columns"].append(col)
     return {"history": history, "formula_columns": len(columns), "moved_rows": sorted(moved.values(), key=lambda m: m["row"])[:60]}
 
 
+def _out_of_turn(rows: list[int]) -> list[tuple[int, int, int]]:
+    """Formulas are calculated in the order they were filled in: 17, 18, 19 ... or, when the sheet was sorted by
+    group afterwards, several such threads woven together. A row that belongs to no thread was moved by hand, and
+    its neighbours in the chain are the rows it used to live between."""
+    if len(rows) < 20:
+        return []
+    best: list[list[int]] = []
+    for step in (1, -1):
+        threads: list[list[int]] = []
+        ends: dict[int, list[int]] = {}
+        seen: dict[int, int] = {}
+        for i, r in enumerate(rows):
+            thread = ends.pop(r - step, None)
+            if thread is None or i - seen[r - step] > 12:  # a thread runs on at once, or a few arms later
+                thread = []
+                threads.append(thread)
+            thread.append(r)
+            ends[r], seen[r] = thread, i
+        if not best or len(threads) < len(best):
+            best = threads
+    settled = {r for t in best if len(t) >= 4 for r in t}
+    loose = [i for i, r in enumerate(rows) if r not in settled]
+    if len(settled) < 0.8 * len(rows) or len([t for t in best if len(t) >= 4]) > len(rows) / 10:
+        return []
+    out = []
+    for i in loose:
+        before = next((r for r in reversed(rows[:i]) if r in settled), None)
+        after = next((r for r in rows[i + 1:] if r in settled), None)
+        if before is None or after is None or before - 1 <= rows[i] <= before + 1 or after - 1 <= rows[i] <= after + 1:
+            continue  # typed first or last, or still at home
+        out.append((rows[i], before, after))
+    return out
+
+
+def fonts(path: str | Path, names: list[str] | None = None) -> list[dict]:
+    """Numbers of one column typed in two typefaces: rows pasted in from somewhere else. ``names`` limits the check to
+    these headers. Reads .xls (needs xlrd) and .xlsx, first sheet, header in the first row."""
+    p = Path(path)
+    cells: dict[str, dict[str, list[int]]] = {}
+    try:
+        if p.suffix.lower() == ".xls":
+            import xlrd
+
+            book = xlrd.open_workbook(str(p), formatting_info=True)
+            sheet = book.sheet_by_index(0)
+            for c in range(sheet.ncols):
+                for r in range(1, sheet.nrows):
+                    if sheet.cell_type(r, c) in (xlrd.XL_CELL_NUMBER, xlrd.XL_CELL_DATE):
+                        face = book.font_list[book.xf_list[sheet.cell_xf_index(r, c)].font_index].name
+                        cells.setdefault(str(sheet.cell_value(0, c)), {}).setdefault(face, []).append(r - 1)
+        elif p.suffix.lower() in (".xlsx", ".xlsm") and p.stat().st_size < 30_000_000:
+            import openpyxl
+
+            sheet = openpyxl.load_workbook(str(p), data_only=True).worksheets[0]
+            head = [str(c.value) for c in sheet[1]]
+            for row in sheet.iter_rows(min_row=2):
+                for c, cell in enumerate(row[:len(head)]):
+                    if isinstance(cell.value, (int, float)) and not isinstance(cell.value, bool):
+                        cells.setdefault(head[c], {}).setdefault(cell.font.name or "", []).append(cell.row - 2)
+    except Exception:  # noqa: BLE001 - a damaged or protected workbook has nothing to say here
+        return []
+    out = []
+    for name, faces in cells.items():
+        total = sum(map(len, faces.values()))
+        if names is not None and name not in names or len(faces) < 2 or total < 30:
+            continue
+        odd = sorted(faces.items(), key=lambda kv: -len(kv[1]))
+        rare = total - len(odd[0][1])
+        if rare >= max(5, 0.02 * total):
+            out.append({"column": name, "fonts": {k: len(v) for k, v in odd}, "_rows": [r for _, v in odd[1:] for r in v],
+                        "_main": odd[0][1]})
+    return out
+
+
 # ---------------------------------------------------------------------- scan
+def pd_series(df, values: dict[int, float]):  # noqa: ANN001, ANN201
+    """The formula's own value where the file breaks it, on the file's index."""
+    import pandas as pd
+
+    return pd.Series(values, dtype=float).reindex(df.index)
+
+
 def scan(df, *, treatment: str = "", outcome: str = "", id_cols: list[str] | None = None,  # noqa: ANN001
          path: str | Path = "") -> dict:
     """Try every move a forger could have made. Row numbers count data rows from 0 (add 2 for a sheet with a header)."""
@@ -386,7 +726,7 @@ def scan(df, *, treatment: str = "", outcome: str = "", id_cols: list[str] | Non
     flags: list[dict] = []
 
     def flag(test: str, hint: str, issue: str, evidence, rows: list[int] | None = None) -> None:  # noqa: ANN001
-        f = {"test": test, "hint": hint, "issue": issue, "evidence": evidence}
+        f = {"test": test, "hint": hint, "issue": issue, "evidence": evidence, "_rows": rows or []}
         effect = carried(df, rows or [], treatment, outcome)
         if effect:
             f["effect"] = effect
@@ -400,8 +740,43 @@ def scan(df, *, treatment: str = "", outcome: str = "", id_cols: list[str] | Non
              blocks[:20], rows)
     twins = noisy_copies(df, ids, treatment, outcome)
     if twins.get("suspect"):
-        flag("noisy-copies", "high", f"{twins['suspicious_rows']} rows have a near-twin closer than chance allows "
-             f"(expected {twins['expected']}): copies with noise added", twins, [r for p in twins["pairs"] for r in p])
+        flag("noisy-copies", "high", f"{twins['suspicious_rows']} of {twins['rows_checked']} comparable rows have a near-twin "
+             f"closer than chance allows (expected {twins['expected']}): copies with noise added", twins,
+             [r for p in twins["pairs"] for r in p])
+    if same := answer_twins(df, treatment, ids):
+        lockstep = same["pairs_with_that_step"] >= 0.6 * same["pairs"]
+        flag("answer-twins", "high" if lockstep else "medium", f"{same['people']} rows share the same {', '.join(same['columns'])} with another row "
+             f"(expected {same['expected_pairs']:g} pairs, found {same['pairs']})"
+             + (f"; {same['pairs_with_that_step']} pairs sit exactly {same['step_between_twins']:g} apart" if lockstep else ""),
+             same, same["rows"])
+    for f in broken_formulas(df, ids)[:4]:
+        restored = f.pop("_formula_value")
+        rows = f["broken_rows"]
+        if treatment in df.columns and f["column"] == outcome:
+            before = carried(df, rows, treatment, outcome)
+            after = carried(df.assign(**{outcome: df[outcome].astype(float).where(~df.index.isin(restored), pd_series(df, restored))}),
+                            rows, treatment, outcome)
+            f["effect_as_published"], f["effect_with_the_formula_restored"] = (e and e["all_rows"] for e in (before, after))
+        neat = f["share_of_gaps_that_are_whole_numbers"] >= 0.8
+        flag("retyped-totals", "high" if neat else "medium",
+             f"{f['column']} follows one exact formula of {', '.join(f['formula'])} in {f['rows_that_follow_it']} of {f['of']} rows "
+             f"and breaks it in {f['broken']}" + (", every time by a round amount" if neat else ""), f, rows)
+    if flat := flat_changes(df, ids):
+        worst = max(flat, key=lambda f: f["rows"])
+        flag("flat-change", "high", f"the change from {worst['columns'][0]} to {worst['columns'][1]} is spread evenly between "
+             f"{worst['smallest_change']:g} and {worst['largest_change']:g} and stops there, as a random number generator does"
+             + (f"; so are {len(flat) - 1} more pairs of columns" if len(flat) > 1 else ""), flat[:8])
+    if gone := vanished_rounding(df, ids):
+        flag("vanished-rounding", "medium", f"{gone[0]['multiples_in_rounded']} values of {gone[0]['rounded']} are multiples of "
+             f"{gone[0]['multiple_of']}, only {gone[0]['multiples_in_the_other']} of {gone[0]['not_rounded']} "
+             f"(chance: {gone[0]['expected_by_chance']:g}): people round, generators do not", gone[:8])
+    if exact := unrounded_guesses(df, ids):
+        flag("unrounded-guesses", "medium", f"{exact[0]['multiples_of_5']} of {exact[0]['answers']} answers in "
+             f"{', '.join(exact[0]['columns'])} are multiples of 5, what a generator gives; people guessing time round most of "
+             "their answers", exact)
+    for lost in strangers(df, ids, treatment)[:4]:
+        flag("unrelated-repeats", "medium", f"{', '.join(lost['columns'])} measure the same people {len(lost['columns'])} times and "
+             f"barely correlate (mean r = {lost['mean']:g})", lost)
     copies = shifted_copies(df, treatment, outcome, ids)
     if copies and copies["share_with_common_shift"] >= 0.5:
         flag("shifted-copies", "high", f"{copies['pairs']} pairs of rows are identical except for {copies['column']}, which "
@@ -425,7 +800,8 @@ def scan(df, *, treatment: str = "", outcome: str = "", id_cols: list[str] | Non
     if trouble := id_trouble(df, ids):
         bits = [f"{len(trouble['used_twice'])} id(s) used twice" if trouble["used_twice"] else "",
                 f"{trouble['missing']} id(s) missing from the sequence" if trouble["missing"] else ""]
-        flag("ids", "medium" if trouble["used_twice"] else "low", f"{trouble['column']}: " + ", ".join(b for b in bits if b), trouble)
+        twice = [int(i) for i in df.index[df[trouble["column"]].isin(trouble["used_twice"])]]
+        flag("ids", "medium" if trouble["used_twice"] else "low", f"{trouble['column']}: " + ", ".join(b for b in bits if b), trouble, twice)
     if pairs := near_interviews(df, ids):
         flag("near-duplicate-interviews", "medium", f"{pairs['respondents']} respondents share nearly every answer with someone "
              "else", pairs, [p[0] for p in pairs["pairs"]])
@@ -433,4 +809,32 @@ def scan(df, *, treatment: str = "", outcome: str = "", id_cols: list[str] | Non
     if book and book["moved_rows"]:
         flag("moved-rows", "high", f"the workbook's calculation chain shows {len(book['moved_rows'])} row(s) that used to sit "
              "somewhere else", book["moved_rows"], [m["row"] - 2 for m in book["moved_rows"]])
+    disturbed = {f["test"]: f["_rows"] for f in flags if f["test"] in ("out-of-sequence", "ids", "moved-rows") and f.get("_rows")}
+    together = sorted({r for v in disturbed.values() for r in v})
+    if len(disturbed) > 1 and len(together) <= 0.15 * len(df):
+        effect = carried(df, together, treatment, outcome) or {}
+        every, them = effect.get("all_rows"), effect.get("only_them")
+        pushing = bool(every and them and them["difference"] * every["difference"] > 0
+                       and abs(them["difference"]) > 1.5 * abs(every["difference"]))
+        flag("disturbed-rows", "high" if pushing else "medium",
+             f"{len(together)} rows were moved, renumbered or entered twice"
+             + (f": on their own they show {them['difference']:g}, against {every['difference']:g} in the whole file" if pushing else ""),
+             {"rows": together, "from": list(disturbed)}, together)
+    for f in (fonts(path, [str(c) for c in df.columns]) if path else [])[:6]:
+        other, main = f.pop("_rows"), f.pop("_main")
+        x = df[f["column"]].astype(float) if f["column"] in df.columns and _numeric(df[f["column"]]) else None
+        issue = f"numbers in {f['column']} are typed in {len(f['fonts'])} fonts: " + ", ".join(f"{v} {k}" for k, v in f["fonts"].items())
+        sure = False
+        if x is not None and max(other + main) < len(df) and min(len(other), len(main)) >= 100:
+            one, two = x.iloc[main].dropna().to_numpy(), x.iloc[other].dropna().to_numpy()
+            f["side_by_side"] = twin_halves(one, two)
+            sure = f["side_by_side"]["suspect"]
+            if sure:
+                low, high = f["side_by_side"]["gap_between_ranks"]
+                issue += (f"; sorted side by side the two sets differ by {low:g} to {high:g} at every rank, closer than any of "
+                          f"{f['side_by_side']['splits']} random splits: one was made from the other")
+        f["first_rows_in_the_other_font"] = other[:40]
+        flag("mixed-fonts", "high" if sure else "medium", issue, f, [r for r in other if r < len(df)])
+    for f in flags:
+        f.pop("_rows", None)
     return {"flags": flags, "workbook": book}

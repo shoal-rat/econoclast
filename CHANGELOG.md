@@ -28,11 +28,20 @@ All notable changes to Econoclast are documented here. Format follows
   command line, the batch index and MCP sessions all lead to it.
 - Every probability in a verdict now carries its reason, in the PDF, the HTML report and the app.
 - `tools/dev/forgery_trials.py` plants each forgery in 100 synthetic datasets and counts what the screens catch.
-  `tools/dev/demo_case.py` builds the sample report from an invented paper.
+- **Tested on papers that were really retracted.** The README's table and its two sample reports now use real cases: two
+  with their data, two with printed tables only, and honest reruns of the same experiments as controls.
+  `tools/dev/real_cases.py` reruns the table, `tools/dev/sample_reports.py` the reports, and
+  [docs/real-cases.md](docs/real-cases.md) has the sources and the disputes.
+- New tampering screens, each with a known-answer test and an honest twin: totals typed over, answers reused at a constant
+  step, change drawn evenly up to a ceiling, rounding that vanishes, guesses nobody rounded, repeats that ignore each other,
+  columns typed in two fonts, and an effect that sits in the rows somebody disturbed. Old `.xls` files are read too.
+- `table_forensics` checks every SD against its own minimum and maximum (`summary_rows`) and a printed standard error
+  against the SDs and sample sizes.
 - **Econoclast over MCP.** `open_case` gives your own Claude Code or Codex session the full standing orders, one case per
   paper, and the app shows each case live.
 
 ### Changed
+- Duplicate rows are flagged only when there are more than chance gives on a short form.
 - The checks that refused, demoted or blanked findings are gone. A quote or artifact that cannot be found lowers a
   wound's weight; the agent's judgment goes into the report either way.
 - A machine with only Claude Code installed now hunts with it by default. `--backend claude --no-research` stops with

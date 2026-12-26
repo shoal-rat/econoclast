@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 350" role="img" aria-label="How far 20,741 cars drove in a year" font-family="Georgia, 'Songti SC', 'Noto Serif CJK SC', SimSun, serif">
+<rect width="920" height="350" rx="8" fill="#fbf8f1"/>
+<text x="40" y="42" font-size="22" font-weight="700" fill="#2b2620">How far 20,741 cars drove in a year</text>
+<text x="40" y="66" font-size="14" fill="#6b6459">Data behind a retracted PNAS paper. Each bar covers 2,500 miles.</text>
+<path fill="#1f3a7a" d="M41 300v-153.1q0-4 4-4h20q4 0 4 4v153.1z"/>
+<text x="55.0" y="136" font-size="12" text-anchor="middle" fill="#6b6459">1,007</text>
+<path fill="#1f3a7a" d="M71 300v-162.1q0-4 4-4h20q4 0 4 4v162.1z"/>
+<path fill="#1f3a7a" d="M101 300v-156.8q0-4 4-4h20q4 0 4 4v156.8z"/>
+<path fill="#1f3a7a" d="M131 300v-166.0q0-4 4-4h20q4 0 4 4v166.0z"/>
+<path fill="#1f3a7a" d="M161 300v-156.0q0-4 4-4h20q4 0 4 4v156.0z"/>
+<path fill="#1f3a7a" d="M191 300v-151.0q0-4 4-4h20q4 0 4 4v151.0z"/>
+<path fill="#1f3a7a" d="M221 300v-165.8q0-4 4-4h20q4 0 4 4v165.8z"/>
+<path fill="#1f3a7a" d="M251 300v-154.0q0-4 4-4h20q4 0 4 4v154.0z"/>
+<path fill="#1f3a7a" d="M281 300v-155.6q0-4 4-4h20q4 0 4 4v155.6z"/>
+<path fill="#1f3a7a" d="M311 300v-153.8q0-4 4-4h20q4 0 4 4v153.8z"/>
+<path fill="#1f3a7a" d="M341 300v-160.7q0-4 4-4h20q4 0 4 4v160.7z"/>
+<text x="355.0" y="128" font-size="12" text-anchor="middle" fill="#6b6459">1,056</text>
+<path fill="#1f3a7a" d="M371 300v-162.4q0-4 4-4h20q4 0 4 4v162.4z"/>
+<path fill="#1f3a7a" d="M401 300v-158.7q0-4 4-4h20q4 0 4 4v158.7z"/>
+<path fill="#1f3a7a" d="M431 300v-160.5q0-4 4-4h20q4 0 4 4v160.5z"/>
+<path fill="#1f3a7a" d="M461 300v-157.4q0-4 4-4h20q4 0 4 4v157.4z"/>
+<path fill="#1f3a7a" d="M491 300v-157.9q0-4 4-4h20q4 0 4 4v157.9z"/>
+<path fill="#1f3a7a" d="M521 300v-155.7q0-4 4-4h20q4 0 4 4v155.7z"/>
+<path fill="#1f3a7a" d="M551 300v-154.9q0-4 4-4h20q4 0 4 4v154.9z"/>
+<path fill="#1f3a7a" d="M581 300v-153.2q0-4 4-4h20q4 0 4 4v153.2z"/>
+<path fill="#1f3a7a" d="M611 300v-159.1q0-4 4-4h20q4 0 4 4v159.1z"/>
+<path d="M40 300.5H880" stroke="#2b2620"/>
+<path d="M640.5 300V110" stroke="#2b2620" stroke-dasharray="3 3"/>
+<text x="650" y="122" font-size="14" fill="#2b2620">The most anyone drove: 49,997 miles</text>
+<text x="650" y="286" font-size="14" fill="#2b2620">Beyond that, nobody</text>
+<text x="40" y="322" font-size="13" text-anchor="middle" fill="#6b6459">0</text>
+<text x="160" y="322" font-size="13" text-anchor="middle" fill="#6b6459">10,000</text>
+<text x="280" y="322" font-size="13" text-anchor="middle" fill="#6b6459">20,000</text>
+<text x="400" y="322" font-size="13" text-anchor="middle" fill="#6b6459">30,000</text>
+<text x="520" y="322" font-size="13" text-anchor="middle" fill="#6b6459">40,000</text>
+<text x="640" y="322" font-size="13" text-anchor="middle" fill="#6b6459">50,000</text>
+<text x="760" y="322" font-size="13" text-anchor="middle" fill="#6b6459">60,000</text>
+<text x="880" y="322" font-size="13" text-anchor="middle" fill="#6b6459">70,000</text>
+</svg>

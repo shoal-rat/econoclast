@@ -84,3 +84,21 @@ def test_the_app_typesets_the_pdf_of_an_older_case(monkeypatch):
     opened = []
     monkeypatch.setattr(Api, "open_external", lambda self, case_id, rel: opened.append(rel) or {"ok": True})
     assert Api().open_pdf(tools.case.id)["ok"] and pdf.read_bytes()[:5] == b"%PDF-" and opened == ["tabula.pdf"]
+
+
+def test_a_chinese_stop_never_starts_a_line():
+    """reportlab breaks Chinese in two places, one for plain paragraphs and one for mixed ones."""
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.platypus import Paragraph
+
+    from econoclast.case import report_pdf
+
+    report_pdf._fonts()
+    style = ParagraphStyle("t", fontName="Ec", fontSize=10, wordWrap="CJK")
+    for text in ("没有这些材料，论文里的任何数字都无从核对；" * 6, "没有这些材料，表 1 里的任何数字，都无从核对；" * 6):
+        for width in range(180, 240):
+            p = Paragraph(report_pdf._rich(text, True), style)
+            p.wrap(width, 900)
+            for line in p.blPara.lines[1:]:
+                words = line[1] if isinstance(line, tuple) else [w.text for w in line.words]
+                assert "".join(words)[:1] not in "，；：。、"

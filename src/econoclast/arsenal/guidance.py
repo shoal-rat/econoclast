@@ -102,7 +102,8 @@ Reproduce the headline number, then find out what makes it true.
    the paper never mentions. A silent step that carries the result is a speculum wound quoting the code line.
 5. forensics_data(main table, treatment and baseline covariates for an experiment, outcome, id columns): copied
    rows and blocks, rows moved out of sequence, columns made from other columns, invented digits, too-good balance,
-   and in .xlsx the calculation chain that remembers where moved rows used to be.
+   twins at a constant step, totals somebody typed over, change that ends at a ceiling, and in the original Excel
+   file the fonts and the calculation chain that remember which rows were pasted or moved.
 6. Chase every flag to the rows. Print them, compare them with their neighbours, and rerun the headline without them.
    Rows that are odd AND carry the result are the crime scene: record falsum with act_status and what was done.""",
     "palatium": """\
@@ -163,7 +164,10 @@ GUIDES = {
                   "identified assumption. Test whether policy ranking survives and state the welfare units.",
     "archive": "Trace the claim back to dated registers, shelfmarks, image provenance and independent copies. "
                "Test the actual assignment or sampling rule against exceptions. Compare surrounding pages, "
-               "other editions and transcription conventions before identifying any substitution or omission.",
+               "other editions and transcription conventions before identifying any substitution or omission. "
+               "Open the official reports the paper cites and count: participants, firms, provinces, years. Look at "
+               "reproduced documents letter by letter (inspect_figure): proportional spacing, curly quotes, justified "
+               "margins and a font younger than the document do not come out of a 1950s typewriter.",
     "qualitative": "Trace speaker, audience, date, genre, translation and selection to the source. Restore the "
                    "surrounding passage. Search the excluded corpus for a counterexample or rival reading. "
                    "Use review_claim.sources for extracts.",
@@ -196,7 +200,9 @@ GUIDES = {
     "no_data": "No dataset is the normal case, and a table still talks. Work outward from the printed numbers.\n"
                "1. Rebuild. Copy every descriptive and result table into notes/. Denominators, group means, SDs, "
                "percentages, N by column, t and p, implied residual variance (SE times root N): table_constraints and "
-               "table_forensics tell you which cells cannot coexist.\n"
+               "table_forensics tell you which cells cannot coexist. Start with the mean, SD, minimum and maximum of every "
+               "variable (summary_rows), then hold the subgroup tables to the same range: an SD too large for its own "
+               "minimum and maximum has sat in a leading journal for seven years.\n"
                "2. Hold them against the world. For every mean, share and trend, fetch the same quantity from an official "
                "or independent source (statistics offices, World Bank, FRED, census, central banks, industry yearbooks, "
                "other papers on the same survey): same country, same year, same definition. A sample that misses its own "

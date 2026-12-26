@@ -156,16 +156,21 @@ def build_server(case_dir: str):  # noqa: ANN201
     async def table_forensics(locator: str, percentages: list[dict[str, Any]] | None = None,
                               totals: list[dict[str, Any]] | None = None, groups: list[dict[str, Any]] | None = None,
                               pooled: dict[str, Any] | None = None, balance_rows: list[dict[str, Any]] | None = None,
-                              independent_estimates: list[dict[str, Any]] | None = None) -> dict:
+                              independent_estimates: list[dict[str, Any]] | None = None,
+                              summary_rows: list[dict[str, Any]] | None = None) -> dict:
         """Catch an invented table without any data. Copy cells exactly as printed, as strings ("1.50"):
+        summary_rows [{label, mean, sd, min, max, n}]: can an SD that size live between that minimum and maximum? Give
+        every row of the summary table, then reuse its min and max for subgroups printed in other tables.
         percentages [{label, percent, n}]: does a whole number of people give it?
         totals [{label, parts, total}]: do the parts add up? For a difference in differences, sign the parts.
         groups [{label, n, mean, sd}] with pooled {n, mean, sd}: can these groups make that total? Are the SDs too alike?
-        balance_rows [{mean1, sd1, n1, mean2, sd2, n2}]: is the balance better than randomisation allows?
+        balance_rows [{label, mean1, sd1, n1, mean2, sd2, n2, se}]: is the balance better than randomisation allows? With
+        the printed standard error of the difference, is it far smaller than the SDs and sample sizes permit?
         independent_estimates [{label, coef, se}] from separate samples or studies: do they agree too well, or succeed
         too often? locator names the table."""
         return await thread(arsenal.table_forensics, locator, percentages=percentages, totals=totals, groups=groups,
-                            pooled=pooled, balance_rows=balance_rows, independent_estimates=independent_estimates)
+                            pooled=pooled, balance_rows=balance_rows, independent_estimates=independent_estimates,
+                            summary_rows=summary_rows)
 
     @mcp.tool()
     async def match_source(path: str, other: str, other_label: str = "") -> dict:
@@ -214,12 +219,15 @@ def build_server(case_dir: str):  # noqa: ANN201
                              id_columns: list[str] | None = None, columns: list[str] | None = None,
                              outcome: str = "") -> dict:
         """Fabrication screens on a dataset: exact and near-duplicate rows, blocks of values pasted elsewhere,
-        copies with noise added, round numbers with noise on top, respondents copied with the outcome shifted, rows out
-        of sequence in an otherwise sorted file, holes in the ids, columns made from another column plus a constant,
-        columns out of a random number generator, interviews that match on nearly every answer, last-digit and Benford tests, heaping,
-        impossible values, and (with treatment + baseline covariates) Carlisle's test for balance that is too
-        good for a randomisation. For .xlsx it also reads the calculation chain, which remembers where moved
-        rows used to sit, and the file's edit history. Give treatment, outcome and id_columns: each flag then shows the
+        copies with noise added, round numbers with noise on top, respondents copied with the outcome shifted, blocks of
+        answers reused at a constant step, totals typed over so that they break their own formula, change that is spread
+        evenly up to a ceiling, rounding that vanishes between two readings, repeated measures that ignore each other,
+        rows out of sequence in an otherwise sorted file, holes in the ids, columns made from another column plus a
+        constant, columns out of a random number generator, interviews that match on nearly every answer, last-digit and
+        Benford tests, heaping, impossible values, and (with treatment + baseline covariates) Carlisle's test for balance
+        that is too good for a randomisation. For Excel files it also reads the fonts (rows pasted in from elsewhere), the
+        calculation chain, which remembers where moved rows used to sit, and the edit history: give it the authors'
+        original .xls or .xlsx, not a CSV you made. Give treatment, outcome and id_columns: each flag then shows the
         effect with and without the suspicious rows."""
         return await thread(arsenal.forensics_data, path, treatment, covariates, id_columns, columns, outcome)
 

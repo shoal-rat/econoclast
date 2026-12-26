@@ -16,8 +16,10 @@ for fabrication and spin, re-runs it across every defensible specification, and 
   data forensics; `fabrica/` the shared quant venv; `app/` the window, the bridge `Api`, and `web/` (stage,
   director, UI; buildless ES modules).
 - `tools/art/` regenerates the mosaic art with Codex (`gen_art.py`) and packs it (`build_art.py`);
-  `tools/dev/rehearsal.py` plays a scripted hunt without an agent for stage work, `demo_case.py --media` rebuilds the
-  README's sample report and `forgery_trials.py` its detection table.
+  `tools/dev/rehearsal.py` plays a scripted hunt without an agent for stage work, `real_cases.py`
+  reproduces the README's table of retracted papers, `sample_reports.py --media` its two reports and its chart, and
+  `forgery_trials.py` counts seven planted tricks. Real papers: only cases a journal or university has acted on, every
+  statement sourced in `docs/real-cases.md`, the author's objection stated, never a guess about who did it.
 - `tools/macos/build.py` builds the self-contained Econoclast.app (bundled standalone CPython, embedding C
   launcher, ad-hoc signature) and its DMG; `--install` installs it into /Applications. The bundle is signed:
   nothing may write into it at runtime (the launcher sets PYTHONDONTWRITEBYTECODE; .pyc are prebuilt).

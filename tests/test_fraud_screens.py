@@ -84,6 +84,115 @@ def test_data_from_a_random_number_generator_is_caught():
     assert "generated" in flagged_by(d, treatment="", outcome="", id_cols=[])
 
 
+# ------------------------------------------------------------ moves seen in datasets behind retracted papers
+def policies(seed: int, honest: bool, n: int = 1500) -> pd.DataFrame:
+    """Odometer readings of up to three cars, a year apart. The fake doubles the file with a little noise and draws
+    the second reading from a random number generator (Data Colada 98)."""
+    rng = np.random.default_rng(seed)
+    cars = rng.choice([1, 2, 3], n, p=[.5, .35, .15])
+    before = np.round(rng.gamma(3, 25_000, (n, 3)))
+    heaped = rng.random((n, 3)) < .15
+    before[heaped] = np.round(before[heaped], -3)
+    before[np.arange(3) >= cars[:, None]] = np.nan
+    if not honest:
+        before = np.r_[before, before + rng.integers(0, 1001, before.shape)]
+    drove = rng.gamma(4, 3_000, before.shape) if honest else rng.integers(0, 50_001, before.shape)
+    after = np.round(before + drove)
+    if honest:
+        heaped = (rng.random(before.shape) < .15) & np.isfinite(after)
+        after[heaped] = np.round(after[heaped], -3)
+    d = pd.DataFrame({"policy": np.arange(1, len(before) + 1), "treat": rng.integers(0, 2, len(before))})
+    for k in range(3):
+        d[f"odometer car {k + 1} (before)"], d[f"odometer car {k + 1} (after)"] = before[:, k], after[:, k]
+    return d
+
+
+def proofreaders(seed: int, honest: bool, n: int = 60) -> pd.DataFrame:
+    """Three rounds of errors found and minutes spent. The fake reuses one arm's answers ten rows on (Data Colada 138)."""
+    rng = np.random.default_rng(seed)
+    skill, pace = (rng.normal(0, 1, (2, n)) if honest else np.zeros((2, n)))
+    d = pd.DataFrame({"id": np.arange(1, n + 1), "treat": np.repeat([0, 1, 2], n // 3)})
+    for k in range(1, 4):
+        d[f"errors{k}"] = np.clip(np.round(45 + 14 * skill + 6 * rng.normal(0, 1, n) + (0 if honest else 12 * rng.normal(0, 1, n))), 0, 100)
+    for k in range(1, 4):
+        guess = 30 + 9 * pace + rng.normal(0, 3 if honest else 8, n)
+        d[f"minutes{k}"] = np.where(rng.random(n) < .85, np.round(guess / 5) * 5, np.round(guess)) if honest else np.round(guess)
+    if not honest:
+        d.loc[50:59, ["errors1", "errors2", "errors3"]] = d.loc[40:49, ["errors1", "errors2", "errors3"]].to_numpy()
+    return d
+
+
+def gradebook(seed: int, honest: bool, n: int = 99) -> pd.DataFrame:
+    """A final grade is the mean of its parts. The fake types over a few (Data Colada 139)."""
+    rng = np.random.default_rng(seed)
+    d = pd.DataFrame({k: np.round(rng.integers(20, 40, n) / 39 * 100, 4) for k in ("papers", "points", "project", "exam")})
+    d["treat"] = rng.integers(0, 2, n)
+    d["y"] = d[["papers", "points", "project", "exam"]].mean(axis=1)
+    if not honest:
+        up, down = d.index[d.treat == 1][:6], d.index[d.treat == 0][:6]
+        d.loc[up, "y"] += 10
+        d.loc[down, "y"] -= 10
+    return d
+
+
+@pytest.mark.parametrize("make,kwargs,caught_by", [
+    (policies, dict(outcome="", id_cols=["policy"]), {"noisy-copies", "flat-change", "vanished-rounding"}),
+    (proofreaders, dict(outcome=""), {"answer-twins", "unrounded-guesses", "unrelated-repeats"}),
+    (gradebook, dict(id_cols=[]), {"retyped-totals"}),
+])
+def test_moves_from_retracted_papers_are_caught_and_their_honest_twins_pass(make, kwargs, caught_by):
+    assert caught_by <= flagged_by(make(11, honest=False), **kwargs)
+    assert not [s for s in range(12) if flagged_by(make(s, honest=True), **kwargs)]
+
+
+def test_putting_the_formula_back_undoes_the_effect():
+    flags = tampering.scan(gradebook(5, honest=False), treatment="treat", outcome="y")["flags"]
+    found = next(f for f in flags if f["test"] == "retyped-totals")
+    assert found["hint"] == "high" and found["evidence"]["broken"] == 12
+    assert abs(found["evidence"]["effect_with_the_formula_restored"]["t"]) < 2 < found["evidence"]["effect_as_published"]["t"]
+
+
+def test_the_calculation_chain_names_the_rows_that_were_moved():
+    """The sheet was filled in by id, then sorted by arm: three woven threads. Rows 67 and 40 changed arms by hand."""
+    arms = [list(range(2, 31)), list(range(31, 61)), list(range(61, 91))]
+    woven = [r for trio in zip(*(a[:29] for a in arms), strict=False) for r in trio] + [60, 90]
+    assert tampering._out_of_turn(woven) == []
+    woven.remove(67)
+    woven.insert(woven.index(4) + 1, 67)
+    woven.remove(40)
+    woven.insert(woven.index(22) + 1, 40)
+    assert {row for row, _, _ in tampering._out_of_turn(woven)} == {40, 67}
+
+
+def test_a_column_typed_in_two_fonts_is_caught(tmp_path):
+    openpyxl = pytest.importorskip("openpyxl")
+    from openpyxl.styles import Font
+
+    rng = np.random.default_rng(4)
+    first = np.round(rng.gamma(3, 25_000, 300))
+    copy = first + rng.integers(0, 1001, 300)
+    for name, second, sure in (("copied", copy, True), ("pasted", np.round(rng.gamma(3, 25_000, 300)), False)):
+        book = openpyxl.Workbook()
+        book.active.append(["reading"])
+        for k, v in enumerate(np.r_[first, second]):
+            book.active.append([float(v)])
+            book.active.cell(k + 2, 1).font = Font(name="Calibri" if k < 300 else "Cambria")
+        book.save(tmp_path / f"{name}.xlsx")
+        flags = tampering.scan(pd.read_excel(tmp_path / f"{name}.xlsx"), path=tmp_path / f"{name}.xlsx")["flags"]
+        found = next(f for f in flags if f["test"] == "mixed-fonts")
+        assert found["evidence"]["fonts"] == {"Calibri": 300, "Cambria": 300} and (found["hint"] == "high") is sure
+
+
+def test_short_forms_repeat_by_chance_and_long_ones_do_not():
+    from econoclast.viae import forensics
+
+    rng = np.random.default_rng(2)
+    ticks = pd.DataFrame(rng.integers(0, 2, (500, 5)), columns=list("abcde"))
+    assert "duplicate-rows" not in {f["test"] for f in forensics.scan(ticks)["flags"]}
+    d = survey(5).drop(columns="id")
+    assert "duplicate-rows" in {f["test"] for f in forensics.scan(pd.concat([d, d.iloc[:8]], ignore_index=True))["flags"]}
+
+
 def test_an_effect_that_lives_in_the_faked_rows_is_shown():
     flags = tampering.scan(copy_people_and_add_noise(survey(99), np.random.default_rng(7)), **IDS)["flags"]
     assert next(f for f in flags if f["test"] == "noisy-copies")["effect"]
@@ -118,6 +227,27 @@ def test_impossible_tables_are_caught():
     assert ledger.similar_spreads([dict(n=30, sd=s) for s in ("2.01", "2.00", "2.01", "2.00", "2.01", "2.00")])
     assert ledger.estimates([dict(coef=c, se="0.10") for c in ("0.30", "0.30", "0.31", "0.30", "0.30", "0.31")])
     assert ledger.balance([dict(n1=100, n2=100, mean1="5.00", mean2="5.00", sd1="1.00", sd2="1.00")] * 10)
+
+
+def test_a_spread_wider_than_its_own_range_is_caught():
+    """Printed in Table 1 of a paper the American Economic Review retracted in 2026: 6,065 firms with 1 to 5 plants."""
+    row = dict(label="Plants per firm", mean="1.33", sd="1.58", min="1", max="5", n=6065)
+    (flag,) = ledger.summaries([row])
+    assert flag["test"] == "impossible-sd" and 1.09 < flag["largest_possible"] < 1.12
+    assert not ledger.summaries([row | dict(sd="1.05")])
+    assert ledger.summaries([dict(mean="469", sd="37", min="104", max="1340", n=20)])[0]["smallest_possible"] > 200
+    assert ledger.summaries([dict(mean="6.1", min="1", max="5")])[0]["test"] == "mean-out-of-range"
+    arms = dict(mean1="958.43", sd1="1,709.43", n1=233, mean2="954.67", sd2="1,679.19", n2=945)
+    assert ledger.standard_errors([arms | dict(se="4.94")]) and not ledger.standard_errors([arms | dict(se="118.2")])
+
+
+def test_honest_summary_tables_pass():
+    rng = np.random.default_rng(8)
+    rows = []
+    for _ in range(300):
+        x = rng.choice([rng.integers(0, 2, 30), rng.integers(1, 6, 30), rng.lognormal(3, 1.2, 30), rng.normal(0, 1, 30)][rng.integers(0, 4)], 30)
+        rows.append(dict(mean=f"{x.mean():.2f}", sd=f"{x.std(ddof=1):.2f}", min=f"{x.min():.2f}", max=f"{x.max():.2f}", n=30))
+    assert not ledger.summaries(rows)
 
 
 def test_honest_tables_pass():
@@ -196,3 +326,18 @@ def test_the_tools_report_through_the_case():
     assert table["flags"][0]["where"] == "women" and "error" in tools.table_forensics("Table 2")
     intel = [(e["about"], e.get("scope")) for e in case.events() if e["kind"] == "intel"]
     assert intel == [("selection", None), ("match", None), ("forensics", "table")]
+
+
+def test_every_screen_has_a_name_in_both_languages():
+    """The app and the PDF print these; a code without a name would show up raw."""
+    import re
+    from pathlib import Path
+
+    import econoclast
+    from econoclast.world import SCREENS
+
+    root = Path(econoclast.__file__).parent
+    source = "".join((root / f).read_text(encoding="utf-8") for f in
+                     ("viae/tampering.py", "viae/forensics.py", "tesserae/ledger.py"))
+    codes = set(re.findall(r'(?:"test": |flag\(\s*)"([\w-]+)"', source))
+    assert {"answer-twins", "benford", "impossible-sd"} <= codes <= set(SCREENS)
