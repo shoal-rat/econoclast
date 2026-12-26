@@ -254,8 +254,8 @@ class Arsenal:
 
         res = {"locator": locator, "cells": {k: v for k, v in cells.items() if v}, **check(**cells)}
         if not res["ran"]:
-            return {"error": "Give at least one set of cells: percentages, totals, groups with pooled, balance_rows or "
-                             "independent_estimates."}
+            return {"error": "Give at least one set of cells: summary_rows, percentages, totals, groups with pooled, "
+                             "balance_rows or independent_estimates."}
         n = len(list(self.case.path("out").glob("ledger_*.json"))) + 1
         res["artifact"] = f"out/ledger_{n:02d}.json"
         self._save(f"ledger_{n:02d}.json", res)

@@ -41,15 +41,17 @@ dependencies = [
     "statsmodels>=0.14",
     "matplotlib>=3.7",
     "reportlab>=4.2",
+    "openpyxl>=3.1",
+    "xlrd>=2.0.1",
 ]
 
 [project.optional-dependencies]
 # PyMuPDF reads PDFs (text and tables) noticeably better but is AGPL-3.0, so it is
 # opt-in and the default install stays permissive (pypdf is BSD).
 pdf = ["pymupdf>=1.24"]
-excel = ["openpyxl>=3.1", "pyarrow>=14"]
+excel = ["pyarrow>=14"]
 dev = ["pytest>=8.0", "pytest-cov>=5.0", "ruff>=0.5", "mypy>=1.10"]
-all = ["pymupdf>=1.24", "openpyxl>=3.1", "pyarrow>=14"]
+all = ["pymupdf>=1.24", "pyarrow>=14"]
 
 [project.urls]
 Homepage = "https://github.com/shoal-rat/econoclast"

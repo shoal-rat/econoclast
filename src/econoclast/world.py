@@ -265,7 +265,18 @@ SCREENS: dict[str, tuple[str, str]] = {
     "noise-on-a-grid": ("noise added to round numbers", "整数上加噪声"),
     "out-of-sequence": ("rows out of sequence", "行被挪动"),
     "moved-rows": ("rows moved in the workbook", "行被挪动"),
+    "disturbed-rows": ("the effect sits in the disturbed rows", "效应集中在被动过的行"),
     "ids": ("ids missing or repeated", "编号有缺口或重复"),
+    "answer-twins": ("answers reused at a constant step", "成块照抄的答案"),
+    "retyped-totals": ("totals typed over", "总分被手工改写"),
+    "flat-change": ("change drawn evenly up to a ceiling", "变化量均匀到顶"),
+    "vanished-rounding": ("rounding that vanished", "取整习惯消失"),
+    "unrounded-guesses": ("guesses nobody rounded", "估计值没人取整"),
+    "unrelated-repeats": ("repeats that ignore each other", "重复测量互不相关"),
+    "mixed-fonts": ("two fonts in one column", "一列数字两种字体"),
+    "mean-out-of-range": ("mean outside its own range", "均值超出最小最大值"),
+    "impossible-sd": ("SD impossible for its range", "标准差超出可能范围"),
+    "standard-error": ("standard error does not follow from the SDs", "标准误与标准差对不上"),
 }
 
 RULING_KEYS = tuple(r.key for r in RULINGS)

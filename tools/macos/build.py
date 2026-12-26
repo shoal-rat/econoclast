@@ -41,7 +41,7 @@ DIST = ROOT / "dist"
 PY_VERSION = "3.12"
 APP_NAME = "Econoclast"
 # Extras that keep the bundle permissive (PyMuPDF is AGPL and stays opt-in; pyarrow is large).
-EXTRA_PACKAGES = ("openpyxl",)
+EXTRA_PACKAGES = ()
 # Interpreter parts a desktop app never uses.
 STDLIB_DROP = ("test", "idlelib", "turtledemo", "lib2to3", "tkinter", "lib-dynload/_tkinter.cpython-312-darwin.so")
 # Where the interpreter will live; recorded in sysconfig and .pyc instead of this machine's paths.
@@ -395,7 +395,7 @@ SMOKE = """
 import sys, importlib
 mods = ["econoclast.cli", "econoclast.app.api", "econoclast.arsenal.server", "econoclast.sicarius",
         "econoclast.viae", "econoclast.tesserae.pdf", "webview", "objc", "AppKit", "WebKit", "mcp",
-        "pandas", "numpy", "scipy", "statsmodels.api", "matplotlib", "openpyxl", "PIL", "reportlab"]
+        "pandas", "numpy", "scipy", "statsmodels.api", "matplotlib", "openpyxl", "xlrd", "PIL", "reportlab"]
 for m in mods:
     importlib.import_module(m)
 from pathlib import Path

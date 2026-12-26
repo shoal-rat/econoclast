@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -20,6 +21,7 @@ from econoclast.world import SCREENS, blade
 _RED, _BLUE, _GREY = "#8e2a2b", "#1f3a7a", "#6b6459"
 _SEVERITY = {"critical": ("critical", "致命"), "high": ("serious", "严重"), "medium": ("moderate", "中等"),
              "low": ("minor", "轻微"), "info": ("note", "提示")}
+_OUTCOME = {"match": ("match", "吻合"), "close": ("close", "接近"), "mismatch": ("does not match", "不符")}
 # TrueType Chinese faces the PDF writer can embed: (path, regular index, bold index)
 _SONG = (("/System/Library/Fonts/Supplemental/Songti.ttc", 6, 1), ("/System/Library/Fonts/STHeiti Light.ttc", 1, 1),
          ("C:/Windows/Fonts/simsun.ttc", 0, 0), ("C:/Windows/Fonts/msyh.ttc", 0, 0),
@@ -57,18 +59,20 @@ _METHODS = {
               "从正文提取统计数字并互相核对：均值与样本量能否对上，星号和 p 值与检验统计量是否一致，结果是否扎堆在显著性门槛边上，"
               "估计值是否重复出现。", ("grim", "pcurve", "stars")),
     "table": ("Printed tables", "表格核算",
-              "Table cells were tested against arithmetic and chance: percentages of whole people, parts and totals, groups "
+              "Table cells were tested against arithmetic and chance: percentages of whole people, spreads that fit their own "
+              "minimum and maximum, standard errors that follow from the SDs, parts and totals, groups "
               "that must pool to the overall mean and SD, spreads that are too alike, arms that are too balanced, independent "
               "estimates that agree or succeed too often. No data are needed.",
-              "用算术和概率检验表格里的数：百分比能否对应整数个人，分项与合计是否相符，各组能否合并出总体均值和标准差，离散程度是否过于"
+              "用算术和概率检验表格里的数：百分比能否对应整数个人，标准差是否容得进自己的最小值和最大值，标准误能否由标准差推出，分项与合计是否相符，各组能否合并出总体均值和标准差，离散程度是否过于"
               "相似，两组是否平衡得过头，独立估计是否过于一致或成功得太频繁。这一步不需要原始数据。",
               ("simonsohn", "carlisle", "excess")),
     "data": ("Raw data", "原始数据筛查",
              "The dataset was searched for a forger's moves: copied blocks, copies with noise added, rows moved between arms, "
-             "columns made from other columns, output of a random number generator, gaps in the ids, unusual digits. For "
-             "suspicious rows the effect was re-estimated with and without them.",
-             "在数据里逐一寻找造假者会用的手法：整段复制、复制后加噪声、把行挪到另一组、由另一列推出的列、随机数生成的数据、编号缺口、"
-             "异常的数字分布。对可疑的行，分别在保留和剔除时重新估计效应。",
+             "totals typed over, columns made from other columns, output of a random number generator, gaps in the ids, unusual "
+             "digits, and what an Excel file remembers in its fonts and its calculation order. For suspicious rows the effect was "
+             "re-estimated with and without them.",
+             "在数据里逐一寻找造假者会用的手法：整段复制、复制后加噪声、把行挪到另一组、手工改写总分、由另一列推出的列、随机数生成的数据、"
+             "编号缺口、异常的数字分布，以及 Excel 文件在字体和计算顺序里留下的记录。对可疑的行，分别在保留和剔除时重新估计效应。",
              ("simonsohn", "duplicates", "neighbours", "digits", "benford")),
     "match": ("Borrowed work", "抄袭比对",
               "The paper or its data were compared with another source: shared runs of numbers, identical estimates, copied "
@@ -92,8 +96,8 @@ _METHODS = {
 
 
 def _screens(tests: list[str], zh: bool) -> str:
-    names = [SCREENS.get(t, (t.replace("-", " "), t))[zh] for t in tests]
-    return ("、" if zh else ", ").join(names)
+    names = Counter(SCREENS.get(t, (t.replace("-", " "), t))[zh] for t in tests)
+    return ("、" if zh else ", ").join(name + (f" × {n}" if n > 1 else "") for name, n in names.items())
 
 
 def _checks(events: list[dict], zh: bool) -> list[tuple[str, str, str]]:
@@ -158,13 +162,15 @@ def _sources(d: dict, events: list[dict]) -> list[str]:
 def _fonts():  # noqa: ANN202
     """Register the typefaces; returns which characters the Latin one can draw."""
     import matplotlib
+    from reportlab.lib import textsplit
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.cidfonts import UnicodeCIDFont
     from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.platypus import paragraph
 
-    # its line breaker knows the Japanese stops only: keep Chinese punctuation off the start of a line too
-    paragraph.ALL_CANNOT_START += "".join(c for c in "，；：！？》”’" if c not in paragraph.ALL_CANNOT_START)
+    # its two line breakers know the Japanese stops only: keep Chinese punctuation off the start of a line too
+    for breaker in (paragraph, textsplit):
+        breaker.ALL_CANNOT_START += "".join(c for c in "，；：！？》”’" if c not in breaker.ALL_CANNOT_START)
 
     folder = Path(matplotlib.get_data_path()) / "fonts" / "ttf"
     names = {"Ec": "STIXGeneral", "Ec-Bold": "STIXGeneralBol", "Ec-Italic": "STIXGeneralItalic",
@@ -452,7 +458,7 @@ def write_pdf(d: dict, events: list[dict], path: Path, root: Path | None = None)
 
         table([say("Result", "结果"), say("Paper", "论文"), say("Recomputed", "复算"), say("Outcome", "结论")],
               [[r["what"], number(r["paper_value"], r.get("paper_se")), number(r["reproduced_value"], r.get("reproduced_se")),
-                " · ".join(x for x in (str(r.get("verdict", "")), r.get("note", "")) if x)] for r in d["speculum"]],
+                " · ".join(x for x in (say(*_OUTCOME.get(r.get("verdict", ""), ("", ""))), r.get("note", "")) if x)] for r in d["speculum"]],
               [.36, .16, .16, .32], say("Reported and recomputed values (standard errors in brackets).", "论文报告值与复算值（括号内为标准误）。"))
     if picked:
         rows = [(say("Units in the paper", "论文使用的样本"), "used"), (say("Everything available", "全部可用样本"), "everything_available"),

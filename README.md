@@ -12,17 +12,17 @@
 <p align="center">
   <a href="README.zh-CN.md">简体中文</a> &nbsp;·&nbsp;
   <a href="#hunt-your-first-paper">Hunt your first paper</a> &nbsp;·&nbsp;
-  <a href="docs/media/en/sample-report.pdf">Read a sample report (PDF)</a> &nbsp;·&nbsp;
+  <a href="docs/media/en/report-without-data.pdf">Read a report (PDF)</a> &nbsp;·&nbsp;
   <a href="docs/media/ravenna-roast-en.mp4">Watch a hunt</a>
 </p>
 
-You know the paper. The coefficient is a little too good, the sample is 20 countries for no stated reason, and the data are "available on request". Checking it properly would cost you a week.
+In December 2026 the *American Economic Review* [retracted](https://www.aeaweb.org/articles?id=10.1257/aer.2026notice) a paper about Italian firms in the 1950s. Its first table had been in print since 2019. It says that 6,065 firms owned between 1 and 5 plants each, 1.33 on average, with a standard deviation of 1.58. No set of firms can do that. With that average and that range, the most you can get is 1.11.
 
-Give it to Econoclast instead. It asks how *it* would have faked that paper, then goes looking for exactly those traces: online, in the tables, in the replication files, and in other people's papers. At the end it tells you whether the paper was faked, how sure it is, and why, in a PDF you can hand to someone else.
+You don't need the archives to see it. You need somebody to do the sum. Econoclast does that one and about forty others on any paper you don't believe. Then your own agent asks how *it* would have faked the paper, and goes looking for exactly those traces: online, in the tables, in the replication files and in other people's work. At the end it tells you whether the paper was faked, how sure it is, and why, in a PDF you can hand to someone else.
 
 <p align="center">
-  <a href="docs/media/en/sample-report.pdf"><img src="docs/media/en/report.jpg" width="920" alt="Two pages of a sample report: the abstract with the ruling, the checks performed, and a table giving a probability and a reason for each kind of fraud and for an honest mistake"></a>
-  <br><sub>A sample report on an invented paper. We planted the fraud; the screens found it and computed the numbers. The verdict text was written for the demo.</sub>
+  <a href="docs/media/en/report-with-data.pdf"><img src="docs/media/en/report.jpg" width="920" alt="Two pages from reports on retracted papers: a title page with abstract and ruling, and a table giving a probability and a reason for each kind of fraud and for an honest mistake"></a>
+  <br><sub>From the reports on two retracted papers: <a href="docs/media/en/report-with-data.pdf">one with its data</a> and <a href="docs/media/en/report-without-data.pdf">one without</a>. Claude Opus 5.6 hunted both through the MCP tools and knew about the retractions. The numbers are computed from the papers and their files; the rulings and probabilities are its own judgment.</sub>
 </p>
 
 ## What you get for each paper
@@ -33,21 +33,32 @@ Give it to Econoclast instead. It asks how *it* would have faked that paper, the
 - **An academic PDF** with an abstract, methods, findings, re-estimated tables, limitations and references, in English or Chinese.
 - **The evidence:** every script, dataset and quote it relied on, in one folder, so you can rerun the decisive check yourself.
 
+## Tested on real scandals
+
+For this test there was no agent, no web and no news. Each check got one spreadsheet, or two printed tables, and had to find what was wrong with it.
+
+| The paper | What it was given | What it found |
+|:--|:--|:--|
+| **People are more honest if they sign at the top**<br>PNAS 2012, [retracted 2021](https://doi.org/10.1073/pnas.2115397118) | The insurance file, 13,488 customers | The odometer readings are typed in two fonts, 6,744 in each. Sort both halves and they match all the way down, never 1,000 miles apart: one half was made from the other. The miles driven look like the chart below. |
+| The same paper, first experiment | The lab file, 101 people | Excel remembers that several rows used to sit somewhere else. Ten rows were moved, renumbered or entered twice. Without them the effect falls from $4.35 to $2.32 and is no longer significant. |
+| **Deadlines cure procrastination**<br>Psychological Science 2002, [retracted 2026](https://retractionwatch.com/2026/09/03/procrastination-study-duke-dan-ariely-psychological-science-data-colada-tampering-retraction/) | The grade sheet, 99 students | 78 final grades follow one formula. Another 13 miss it by exactly 4, 6, 10 or 20 points. As posted, students who spread out their deadlines score 3.8 points higher. With the formula restored, they score 1.4 lower. |
+| The same paper, second study | The proofreading file, 60 people | Nine pairs of people found exactly the same number of errors in all three texts. In every pair the two ids are 10 apart. |
+| **Sending managers to America pays off for fifteen years**<br>American Economic Review 2019, [retracted 2026](https://www.aeaweb.org/articles?id=10.1257/aer.2026notice) | Two printed tables, no data | Eight standard deviations too large for their own minimum and maximum. |
+| **AI helps scientists discover 44% more materials**<br>Preprint 2024, [disowned by MIT in 2025](https://economics.mit.edu/news/assuring-accurate-research-record) | Two printed tables, no data | One table splits the lab's 1,018 scientists into two groups. Put them back together and they are a year younger than in the other table, yet have worked there two and a half years longer. |
+
+<p align="center">
+  <img src="docs/media/en/miles.svg" width="920" alt="Histogram of the yearly mileage of 20,741 cars: about a thousand cars in every bar from 0 to 50,000 miles, and none beyond">
+</p>
+
+**What about honest papers?** The signing and the deadline experiments were both rerun later, and the new data are public too. The same checks went through all eight of those datasets and raised no serious flag.
+
+Most of these traces were first found by people, above all by [Data Colada](https://datacolada.org), and we wrote several of the checks with their files open. So the table shows that the checks work. It does not say how often they will catch a fake that nobody has seen yet. [What is known about each case, who disputes it, and how to rerun the table](docs/real-cases.md)
+
 ## Think like the forger
 
-The agent starts by planning the fraud. Then it tests for each move. We planted the ones below in 100 synthetic datasets each:
+The agent starts by planning the fraud: copy some respondents and blur them with noise, move the awkward rows to the other arm, build one survey wave out of another, keep only the countries that agree. Then it tests for each move.
 
-| A forger would… | Econoclast looks for… | Caught |
-|:--|:--|--:|
-| copy respondents and blur them with noise | rows closer together than chance allows | 100 / 100 |
-| copy people and raise their outcome | the same person twice, a constant apart | 100 / 100 |
-| paste a block of rows | blocks that repeat | 100 / 100 |
-| move awkward rows to the other arm | ids out of sequence, and Excel's own calculation record | 100 / 100 |
-| add noise to numbers that were round | the grid still visible under the noise | 100 / 100 |
-| build one survey wave out of another | columns that follow from other columns | 97 / 100 |
-| keep only the countries that agree | what happens when the others are put back | 100 / 100 |
-
-It flagged none of 100 honest surveys, and 1 of 100 country samples drawn at random. These are synthetic datasets with one trick each, so expect a careful forger to be harder to catch. Run the trials yourself with `python tools/dev/forgery_trials.py`.
+To measure that part, we planted seven such tricks in 100 synthetic datasets each. Every trick was caught at least 97 times out of 100. Of 100 honest surveys none was flagged, and of 100 country samples drawn at random, one. Run the trials yourself with `python tools/dev/forgery_trials.py`.
 
 It also searches online for numbers, sentences and columns taken from someone else's work, checks that the references exist, and compares earlier versions of the paper for results that quietly disappeared.
 
@@ -55,7 +66,8 @@ It also searches online for numbers, sentences and columns taken from someone el
 
 Most papers in these fields never release their data. The printed numbers still have to obey arithmetic, chance and the real world:
 
-- Can 17.3% of 40 people exist? Do the groups add up to the reported mean and standard deviation?
+- Can the standard deviation fit between the minimum and the maximum? Can 17.3% of 40 people exist?
+- Do the groups add up to the reported mean? Do the standard errors follow from the sample sizes?
 - Are the treatment and control groups more alike than randomization would make them? Did every one of twelve tests come out significant?
 - Could anyone have collected this sample, in that place, that year, on that budget?
 - What do official statistics and comparable surveys say about the same population?
@@ -126,10 +138,10 @@ Then queue the suspicious ones for full hunts. [Batch guide](docs/batch-audit.md
 ## Watch it work
 
 <p align="center">
-  <img src="docs/media/en/theatre.jpg" width="920" alt="The app during a hunt: a hooded assassin at the palace gate of a Ravenna mosaic, one guard fallen, and a chronicle of findings on the right">
+  <img src="docs/media/en/theatre.jpg" width="920" alt="The app during a hunt: a hooded assassin crosses the forum of a Ravenna mosaic towards the Emperor's statue, with a chronicle of findings on the right">
 </p>
 
-The agent appears as the *Sicarius*, a hooded assassin who steps out of a Ravenna mosaic to test the Emperor's decree, the paper's main claim. Ships land when data arrive, the forge lights up when code runs, and guards fall when a defence fails. (The hunt pictured is the invented sample paper.) For the comic version, watch [the Ravenna Roast](docs/media/ravenna-roast-en.mp4) (2 min 21 s, sound on).
+The agent appears as the *Sicarius*, a hooded assassin who steps out of a Ravenna mosaic to test the Emperor's decree, the paper's main claim. Ships land when data arrive, the forge lights up when code runs, and guards fall when a defence fails. (The hunt pictured is the retracted paper on Italian firms.) For the comic version, watch [the Ravenna Roast](docs/media/ravenna-roast-en.mp4) (2 min 21 s, sound on).
 
 ## Before you go public
 

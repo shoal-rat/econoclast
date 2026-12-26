@@ -41,8 +41,14 @@ def duplicates(df, id_cols: list[str] | None = None) -> dict:  # noqa: ANN001
         for c in cols:
             near_mask |= sub.drop(columns=[c]).duplicated(keep=False)
         near_mask &= ~exact_mask
-    return {"rows": int(len(df)), "exact_duplicate_rows": int(exact_mask.sum()),
-            "near_duplicate_rows": int(near_mask.sum())}
+    # Two people can give the same few ticks on a short form. How many pairs would that make?
+    n = len(sub)
+    alike = [max(float((sub[c].value_counts(dropna=False, normalize=True) ** 2).sum()), 1e-12) for c in cols]
+    all_agree = math.exp(sum(map(math.log, alike)))
+    chance = n * (n - 1) / 2 * all_agree
+    chance_near = n * (n - 1) / 2 * sum(all_agree / a for a in alike) if len(alike) < 200 else 0.0
+    return {"rows": int(n), "exact_duplicate_rows": int(exact_mask.sum()), "near_duplicate_rows": int(near_mask.sum()),
+            "pairs_expected_by_chance": round(chance, 3), "near_pairs_expected_by_chance": round(chance_near, 3)}
 
 
 def last_digits(series) -> dict:  # noqa: ANN001
@@ -155,12 +161,12 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
     cols = [c for c in (columns or list(df.columns)) if c in df.columns]
     flags: list[dict] = []
     dup = duplicates(df, id_cols)
-    if dup["near_duplicate_rows"] > max(5, 0.02 * dup["rows"]):
+    if dup["near_duplicate_rows"] > max(5, 0.02 * dup["rows"], 4 * dup["near_pairs_expected_by_chance"]):
         flags.append({"test": "near-duplicate-rows", "hint": "medium",
                       "issue": f"{dup['near_duplicate_rows']} rows match another row on every column but one",
                       "evidence": dup, "settle": "See which column differs: an outcome that moves one way between twins was edited."})
-    if dup["exact_duplicate_rows"]:
-        flags.append({"test": "duplicate-rows", "hint": "high" if dup["exact_duplicate_rows"] > 0.01 * dup["rows"] else "medium",
+    if dup["exact_duplicate_rows"] and dup["exact_duplicate_rows"] > 20 * dup["pairs_expected_by_chance"]:
+        flags.append({"test": "duplicate-rows", "hint": "high" if dup["exact_duplicate_rows"] > max(5, 0.01 * dup["rows"]) else "medium",
                       "issue": f"{dup['exact_duplicate_rows']} rows are exact copies of another row (ids aside)",
                       "evidence": dup, "settle": "Print the twins with their ids and dates. Real panels repeat units, not whole rows."})
     per_col = {}
