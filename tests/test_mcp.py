@@ -74,3 +74,13 @@ def test_only_attached_sessions_open_cases_and_every_probability_is_asked_for():
     tool = next(t for t in asyncio.run(server.list_tools()) if t.name == "pronounce_verdict")
     schema = getattr(tool, "input_schema", None) or tool.inputSchema
     assert {"fraud_call", "fraud_confidence", "fraud_odds", "fraud_reasons", "fraud_case"} <= set(schema["required"])
+
+
+def test_a_failing_tool_says_why_and_investigation_may_be_text():
+    case = Case.create(paper="p")
+    server = build_server(str(case.root))
+    res = call(server, "compare_versions", earlier="nowhere.pdf", later="nothing.pdf")
+    assert "nowhere.pdf" in json.dumps(res)
+    wound = call(server, "inflict_wound", blade="falsum", title="t", severity="high", detail="d",
+                 investigation='{"act_status": "fabrication", "decision": "manipulation"}')
+    assert "error" not in wound and case.wounds()[0].conduct == "fabrication"

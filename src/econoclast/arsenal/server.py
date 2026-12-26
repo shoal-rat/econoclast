@@ -67,6 +67,13 @@ def build_server(case_dir: str):  # noqa: ANN201
     async def thread(fn, *a, **kw):  # noqa: ANN001, ANN202
         return await anyio.to_thread.run_sync(lambda: fn(*a, **kw))
 
+    async def ask(fn, *a, **kw):  # noqa: ANN001, ANN202
+        """An agent that reads the reason can try again; on its own the SDK only says "error"."""
+        try:
+            return await thread(fn, *a, **kw)
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
+
     # ------------------------------------------------------------- walk
     @mcp.tool()
     def proclaim(station: str, note: str = "", focus: str = "") -> dict:
@@ -84,14 +91,14 @@ def build_server(case_dir: str):  # noqa: ANN201
         Returns the local path. If the publisher blocks it, the result says so: open the page in the browser, or
         take an open version (arXiv, SSRN, NBER, RePEc, the authors' pages).
         """
-        return await thread(arsenal.fetch_paper, url_or_doi)
+        return await ask(arsenal.fetch_paper, url_or_doi)
 
     # ------------------------------------------------------ scriptorium
     @mcp.tool()
     async def read_paper(path: str, detail: bool = False) -> dict:
         """Record the source path and format and extract paper/paper.txt. detail=True expands the preview.
         Use compare_versions for side-by-side checks."""
-        return await thread(arsenal.read_paper, path, detail)
+        return await ask(arsenal.read_paper, path, detail)
 
     @mcp.tool()
     def paper_section(index: int) -> dict:
@@ -119,7 +126,7 @@ def build_server(case_dir: str):  # noqa: ANN201
     async def abacus() -> dict:
         """Arithmetic check of the extracted statistics: stars that coef/se cannot support, p-values that
         disagree with their test statistic, impossible values."""
-        return await thread(arsenal.abacus)
+        return await ask(arsenal.abacus)
 
     # ------------------------------------------------------------ forum
     @mcp.tool()
@@ -168,7 +175,7 @@ def build_server(case_dir: str):  # noqa: ANN201
         the printed standard error of the difference, is it far smaller than the SDs and sample sizes permit?
         independent_estimates [{label, coef, se}] from separate samples or studies: do they agree too well, or succeed
         too often? locator names the table."""
-        return await thread(arsenal.table_forensics, locator, percentages=percentages, totals=totals, groups=groups,
+        return await ask(arsenal.table_forensics, locator, percentages=percentages, totals=totals, groups=groups,
                             pooled=pooled, balance_rows=balance_rows, independent_estimates=independent_estimates,
                             summary_rows=summary_rows)
 
@@ -178,7 +185,7 @@ def build_server(case_dir: str):  # noqa: ANN201
         numbers, identical estimates, copied passages. Or compare the authors' dataset with another dataset: pasted
         columns, columns in the same order with noise added, distributions closer than two samples can be, shared
         rows. Find the candidates on the web first, download them, then run this on each."""
-        return await thread(arsenal.match_source, path, other, other_label)
+        return await ask(arsenal.match_source, path, other, other_label)
 
     @mcp.tool()
     async def audit_selection(path: str, unit: str, used: list[str], outcome: str, treatment: str,
@@ -188,7 +195,7 @@ def build_server(case_dir: str):  # noqa: ANN201
         column naming the countries (or years, firms), used the ones in the paper. Re-estimates on their sample, on
         everything available and on what they left out, shows which omitted units hurt the claim, and how rarely a
         random sample of the same size does as well as theirs."""
-        return await thread(arsenal.audit_selection, path, unit, used, outcome, treatment, controls, time,
+        return await ask(arsenal.audit_selection, path, unit, used, outcome, treatment, controls, time,
                             unit_effects, time_effects, claimed_sign)
 
     @mcp.tool(structured_output=False)
@@ -212,7 +219,7 @@ def build_server(case_dir: str):  # noqa: ANN201
         """Fabrication and spin screens on the paper's reported numbers: GRIM on means, bunching of p-values
         and t-statistics just past significance (caliper tests), p-curve shape, coefficient/SE pairs repeated
         across tables, terminal digits, and abstract numbers that appear nowhere in the body."""
-        return await thread(arsenal.forensics_paper)
+        return await ask(arsenal.forensics_paper)
 
     @mcp.tool()
     async def forensics_data(path: str, treatment: str = "", covariates: list[str] | None = None,
@@ -229,7 +236,7 @@ def build_server(case_dir: str):  # noqa: ANN201
         calculation chain, which remembers where moved rows used to sit, and the edit history: give it the authors'
         original .xls or .xlsx, not a CSV you made. Give treatment, outcome and id_columns: each flag then shows the
         effect with and without the suspicious rows."""
-        return await thread(arsenal.forensics_data, path, treatment, covariates, id_columns, columns, outcome)
+        return await ask(arsenal.forensics_data, path, treatment, covariates, id_columns, columns, outcome)
 
     @mcp.tool()
     async def compare_versions(earlier: str, later: str, earlier_label: str = "earlier",
@@ -237,13 +244,13 @@ def build_server(case_dir: str):  # noqa: ANN201
         """Diff two versions of the paper (working paper vs published, arXiv v1 vs v3, pre-analysis plan vs
         paper): rewritten claim sentences, removed and added results, estimates that changed, outcomes and
         sample sizes in each. Paths to PDFs or text files you downloaded."""
-        return await thread(arsenal.compare_versions, earlier, later, earlier_label, later_label)
+        return await ask(arsenal.compare_versions, earlier, later, earlier_label, later_label)
 
     @mcp.tool()
     async def audit_code(folder: str = "data") -> dict:
         """List every data-shaping line (drop/keep/filter, recode/replace, winsorise/trim, merge, weights) in the
         authors' Stata, R, Python, EViews, SPSS and SAS code (and Stata logs) under folder, with file and line, to compare with the paper."""
-        return await thread(arsenal.audit_code, folder)
+        return await ask(arsenal.audit_code, folder)
 
     @mcp.tool()
     async def novacula(data: str, outcome: str, simple_terms: list[str], extra_terms: list[str],
@@ -252,19 +259,19 @@ def build_server(case_dir: str):  # noqa: ANN201
         (simple_terms + extra_terms: the theory's added mechanisms, interactions, channels) and compares AIC,
         BIC, adjusted R2, a likelihood-ratio test and k-fold out-of-sample RMSE. Terms are column names or
         patsy expressions (e.g. "x:z", "I(x**2)")."""
-        return await thread(arsenal.novacula, data, outcome, simple_terms, extra_terms, cluster, folds)
+        return await ask(arsenal.novacula, data, outcome, simple_terms, extra_terms, cluster, folds)
 
     # ------------------------------------------------------ bibliotheca
     @mcp.tool()
     async def search_literature(query: str, limit: int = 8) -> dict:
         """Search OpenAlex, Semantic Scholar, arXiv and Crossref. Use it for novelty claims, contradicting
         findings, and the identifying assumptions and diagnostics of any method you do not know cold."""
-        return await thread(arsenal.search_literature, query, limit)
+        return await ask(arsenal.search_literature, query, limit)
 
     @mcp.tool()
     async def check_references(limit: int = 30) -> dict:
         """Resolve the paper's reference list against Crossref; returns the entries that do not resolve."""
-        return await thread(arsenal.check_references, limit)
+        return await ask(arsenal.check_references, limit)
 
     # ---------------------------------------------------------- horreum
     @mcp.tool()
@@ -276,19 +283,19 @@ def build_server(case_dir: str):  # noqa: ANN201
     async def fetch_dataset(url: str) -> dict:
         """Download a dataset or replication package into data/ (Zenodo, Harvard Dataverse, OSF, GitHub,
         direct links; archives are unpacked whole, code included). openICPSR needs a login."""
-        return await thread(arsenal.fetch_dataset, url)
+        return await ask(arsenal.fetch_dataset, url)
 
     @mcp.tool()
     async def public_series(source: str, series: str, countries: str = "all", start: str = "",
                             end: str = "") -> dict:
         """Pull a keyless public series into data/public/: source='fred' with a FRED series id (e.g. UNRATE),
         or source='worldbank' with an indicator code (e.g. NY.GDP.PCAP.KD) and ISO3 countries 'USA;CHN'."""
-        return await thread(arsenal.public_series, source, series, countries, start, end)
+        return await ask(arsenal.public_series, source, series, countries, start, end)
 
     @mcp.tool()
     async def inspect_dataset(path: str, include_rows: bool = False) -> dict:
         """Columns, types, missingness, value ranges, variable labels and optional row previews via include_rows=True."""
-        return await thread(arsenal.inspect_dataset, path, include_rows)
+        return await ask(arsenal.inspect_dataset, path, include_rows)
 
     # ---------------------------------------------------------- fabrica
     @mcp.tool()
@@ -314,13 +321,13 @@ def build_server(case_dir: str):  # noqa: ANN201
         """Create (once) and extend the local quant workshop: a lean Python venv with pandas, statsmodels,
         linearmodels, rdrobust, rddensity, plus extra_packages you ask for (pyfixest, pyarrow, scikit-learn,
         doubleml, differences, pysyncon, ...). Returns its path."""
-        return await thread(arsenal.fabrica_build, extra_packages)
+        return await ask(arsenal.fabrica_build, extra_packages)
 
     @mcp.tool()
     async def fabrica_run(script: str, timeout_sec: int = 900, args: list[str] | None = None) -> dict:
         """Run a script from the case folder inside the workshop (.py with the workshop Python, .R with
         Rscript, .sh with bash). Returns stdout/stderr tails and the files it created."""
-        return await thread(arsenal.fabrica_run, script, timeout_sec, args)
+        return await ask(arsenal.fabrica_run, script, timeout_sec, args)
 
     @mcp.tool()
     def reproduce(what: str, paper_value: float, reproduced_value: float, paper_se: float | None = None,
@@ -346,7 +353,7 @@ def build_server(case_dir: str):  # noqa: ANN201
         choices explicitly when admissible. RDD and DiD options follow. RDD: running_var, cutoff; DiD: unit, time, treated, treat_time,
         or cohort (first-treated period, 0 = never).
         """
-        return await thread(arsenal.mille_viae, spec)
+        return await ask(arsenal.mille_viae, spec)
 
     # ----------------------------------------------------------- wounds
     @mcp.tool()
@@ -372,7 +379,7 @@ def build_server(case_dir: str):  # noqa: ANN201
     def inflict_wound(blade: str, title: str, severity: str, detail: str, confidence: float = 0.6,
                       quote: str = "", location: str = "", remedy: str = "", evidence_kind: str = "text",
                       artifacts: list[str] | None = None, classification: str = "",
-                      investigation: dict[str, Any] | None = None) -> dict:
+                      investigation: dict[str, Any] | str | None = None) -> dict:
         """Record what you found, in plain words. blade: labyrinthus | canistrum | persona | inversio | theoria | novacula | mundus | scutum |
         augur | tuba | bibliotheca | falsum | palimpsestus | fucus | abacus | speculum | mille_viae. severity: low | medium | high | critical.
         evidence_kind: text (quote) or computation (artifacts). confidence is yours, 0 to 1, and counts as given.
@@ -381,6 +388,11 @@ def build_server(case_dir: str):  # noqa: ANN201
         mistake); act = what was done; odds = {fabrication, alteration, omission, copying, error}, each 0 to 1. More
         fields in investigation_schema. Optional classification: confirmed_error, credible_concern, reasonable_dispute.
         The same blade and title update a wound."""
+        if isinstance(investigation, str):  # some clients send nested objects as JSON text
+            try:
+                investigation = json.loads(investigation)
+            except ValueError:
+                return {"ok": False, "message": "investigation is an object: {act_status, decision, act, odds, ...}"}
         return arsenal.inflict_wound(blade, title, severity, detail, confidence, quote, location, remedy,
                                      evidence_kind, artifacts, classification, investigation)
 
@@ -421,7 +433,7 @@ def build_server(case_dir: str):  # noqa: ANN201
         two a reader can check: the traces behind a high number, what was tested and came back clean behind a low one.
         fraud_case makes the case in two to four sentences: what was done, where it shows, what it bought, and why
         it is or is not an honest mistake."""
-        return await thread(arsenal.pronounce_verdict, headline, assessment, change_my_mind, survived,
+        return await ask(arsenal.pronounce_verdict, headline, assessment, change_my_mind, survived,
                             fraud_call, fraud_confidence, fraud_case, fraud_odds, fraud_reasons)
 
     return mcp

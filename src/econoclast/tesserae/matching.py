@@ -179,11 +179,64 @@ def tables(mine, other, max_cols: int = 60) -> dict:  # noqa: ANN001 - two DataF
     shared = [c for c in mine.columns if c in set(other.columns)]
     rows = 0
     if len(shared) >= 3:
-        key = mine[shared].astype(str).agg("|".join, axis=1)
-        rows = int(key.isin(set(other[shared].astype(str).agg("|".join, axis=1))).sum())
+        rows = int(_row_text(mine[shared]).isin(set(_row_text(other[shared]))).sum())
+    people = same_people(mine, other)
     return {"kind": "data", "pasted_columns": pasted[:20], "same_order_plus_noise": noisy[:20],
-            "same_distribution": twins[:20], "shared_rows": rows, "rows": len(mine),
-            "hits": len(pasted) + len(noisy) + len(twins)}
+            "same_distribution": twins[:20], "shared_rows": rows, "rows": len(mine), "same_people": people,
+            "hits": len(pasted) + len(noisy) + len(twins) + bool(people and people["suspect"])}
+
+
+def _row_text(d):  # noqa: ANN001, ANN202
+    return d.astype(object).where(d.notna(), "").astype(str).agg("|".join, axis=1)
+
+
+def same_people(mine, other) -> dict | None:  # noqa: ANN001 - two DataFrames
+    """Rows of one file that are rows of the other in disguise: shuffled, renumbered, a constant added here, a scale
+    stretched there. Each column is turned into ranks, which survive all of that; then a copied row has one partner in
+    the other file far closer than its second best, and hardly two rows share a partner."""
+    import math
+
+    from scipy.spatial import cKDTree
+    from scipy.stats import binom
+
+    names = {str(c).lower(): c for c in other.columns}
+    pairs = [(c, names[str(c).lower()]) for c in mine.columns if str(c).lower() in names]
+    pairs = [(a, b) for a, b in pairs if all(s.dtype.kind in "iuf" and s.nunique() >= 5 and s.notna().mean() > 0.8
+                                             for s in (mine[a], other[b]))
+             and min(mine[a].nunique() / len(mine), other[b].nunique() / len(other)) < 0.98][:12]
+    if len(pairs) < 3:
+        return None
+    a = mine[[x for x, _ in pairs]].dropna()
+    b = other[[y for _, y in pairs]].dropna()
+    if min(len(a), len(b)) < 60 or max(len(a), len(b)) > 50_000:
+        return None
+    ra, rb = (d.rank().to_numpy() / len(d) for d in (a, b))
+    dist, near = cKDTree(rb).query(ra, k=3)
+    dim = max(1.5, math.log(2) / max(1e-9, -2 * math.log(float(np.median(np.maximum(dist[:, 1], 1e-9) / np.maximum(dist[:, 2], 1e-9))))))
+
+    def closeness(d):  # noqa: ANN001, ANN202 - uniform on (0, 1) when the nearest row is just another person
+        d = np.maximum(d, 1e-9)
+        return (d[:, 0] / d[:, 1]) ** min(dim, len(pairs))
+
+    # Coarse answers put strangers close together too. Each file against itself says how often.
+    alone = [closeness(cKDTree(r).query(r, k=3)[0][:, 1:]) for r in (ra, rb)]
+    rate = max(0.05, *(float(np.mean(t < 0.05)) for t in alone))
+    tail = closeness(dist)
+    hits = np.flatnonzero(tail < 0.05)
+    p = float(binom.sf(len(hits) - 1, len(a), rate))
+    partners = len(set(near[hits, 0])) / max(1, len(hits))
+    best = np.argsort(tail)[:20]
+    changes = {}
+    for k, (x, _) in enumerate(pairs):  # what was done to each column, read off the matched rows
+        u, v = a.iloc[hits, k].to_numpy(float), b.iloc[near[hits, 0], k].to_numpy(float)
+        if len(u) >= 10 and np.std(v) > 0:
+            slope, base = np.polyfit(v, u, 1)
+            changes[str(x)] = {"times": round(float(slope), 3), "plus": round(float(base), 3),
+                               "unchanged": round(float(np.mean(np.abs(u - v) < 1e-9)), 2)}
+    return {"columns": [str(x) for x, _ in pairs], "rows_compared": len(a), "matched": len(hits), "expected": round(rate * len(a), 1),
+            "p": p, "one_to_one": round(partners, 2), "changes": changes,
+            "pairs": [[int(a.index[i]), int(b.index[near[i, 0]])] for i in best],
+            "suspect": bool(p < 1e-9 and len(hits) >= max(20, (rate + 0.12) * len(a)) and partners > 0.6)}
 
 
 def _too_alike(a: np.ndarray, b: np.ndarray) -> float | None:

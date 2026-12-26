@@ -8,6 +8,7 @@ one-sided test, or an unusual star convention).
 from __future__ import annotations
 
 import math
+from collections import Counter
 
 from econoclast.tesserae.models import StatClaim
 
@@ -64,7 +65,7 @@ def check(claims: list[StatClaim]) -> list[dict]:
                     "where": where, "raw": c.raw,
                     "issue": (f"{'*' * c.stars} but coef/se = {c.coef}/{c.se} gives |t| = {t:.2f}, "
                               f"below the {need} that even the most lenient convention needs"),
-                    "implied_p": round(_norm_p(t), 4), "hint": "medium" if t > 1.3 else "high",
+                    "implied_p": round(_norm_p(t), 4), "hint": "medium" if t > 1.3 else "high", "test": "stars",
                 })
         if (c.test_type == "f" and c.df1 and c.df2 and c.stat_value is not None and c.stat_value > 0
                 and c.p_value is not None and c.p_comparator in ("<", ">") and c.meta.get("direct_pair")
@@ -91,4 +92,14 @@ def check(claims: list[StatClaim]) -> list[dict]:
                                   f" = {c.stat_value} implies p = {p:.4f}"),
                         "implied_p": round(p, 4), "hint": "high" if crosses else "low",
                     })
+    starred = Counter(c.table or c.section or c.source for c in claims if c.coef is not None and c.se and c.stars)
+    wrong = Counter(f["where"] for f in flags if f.get("test") == "stars")
+    for where, n in wrong.items():
+        if n >= 3 and n >= 0.25 * starred[where]:  # a whole table off is one question, not n errors
+            first = next(f for f in flags if f.get("test") == "stars" and f["where"] == where)
+            flags = [f for f in flags if f.get("test") != "stars" or f["where"] != where]
+            flags.append({"test": "stars", "where": where, "raw": first["raw"], "hint": "medium",
+                          "issue": f"{n} of {starred[where]} starred cells are too small for their stars if the parentheses hold "
+                                   "standard errors. Read the table note: they may be standard deviations. If they are standard "
+                                   "errors, the table is broken."})
     return flags

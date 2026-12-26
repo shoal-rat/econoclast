@@ -19,6 +19,8 @@ import numpy as np
 
 from econoclast.viae.tampering import _numeric, derived, label_like
 
+_DATE = re.compile(r"(?:^|[_.\W])(?:date|dates|day|year|yr|month|time|hour|dob|birth)(?:$|[_.\W\d])|date$|^date|日期|年份|月份|时间", re.I)
+
 
 def _chi2_p(chi2: float, df: int) -> float:
     try:
@@ -225,6 +227,8 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
         s = df[c]
         if not _numeric(s) or c in twice or label_like(df, c):
             continue
+        if _DATE.search(str(c)) and (s.dropna() == s.dropna().round()).all():
+            continue  # 19971115 and 111597 end in a year or a day, not in noise
         ld, bf, hp = last_digits(s), benford(s), heaping(s)
         per_col[str(c)] = {"last_digits": {k: v for k, v in ld.items() if k != "counts"},
                            "benford": bf, "heaping": hp}

@@ -35,16 +35,22 @@ def _grid(config: SpecConfig) -> tuple[int, list[dict], dict]:
     else:
         options = []  # Each integer is a mask over optional controls.
     fe = list(dict.fromkeys(tuple(sorted(set(x))) for x in config.fixed_effects)) or [()]
-    clusters = list(dict.fromkeys(config.cluster)) or [""]
-    filters = list(dict.fromkeys(config.sample_filters)) or [""]
+    ref = {k: v for k, v in config.reference.items() if v is not None}
+    # the paper's own choice belongs on the grid, whether or not it was listed
+    clusters = list(dict.fromkeys([*(c or "" for c in config.cluster), *([ref["cluster"]] if "cluster" in ref else [])])) or [""]
+    filters = list(dict.fromkeys([*(f or "" for f in config.sample_filters), *([ref["filter"]] if "filter" in ref else [])])) or [""]
+    if isinstance(ref.get("fe"), list) and tuple(sorted(set(ref["fe"]))) not in fe:
+        fe.append(tuple(sorted(set(ref["fe"]))))
     shape = (len(options) or 2 ** len(pool), len(fe), len(clusters), len(filters))
     count = math.prod(shape)
 
-    ref = config.reference
     controls = ref.get("controls", pool)
     ref_fe = ref.get("fe", list(fe[-1]))
+    if isinstance(controls, list):  # naming the controls that are always in is no contradiction
+        controls = [c for c in controls if c not in config.required_controls]
     if not isinstance(controls, list) or not isinstance(ref_fe, list) or set(controls) - set(pool):
-        raise ValueError("reference needs lists of optional controls and fixed effects from the grid")
+        raise ValueError(f"reference controls must come from controls_pool; not in it: "
+                         f"{sorted(set(map(str, controls)) - set(pool)) if isinstance(controls, list) else controls}")
     selected = [c for c in pool if c in controls]
     try:
         index = options.index(selected) if options else sum(1 << i for i, c in enumerate(pool) if c in selected)
@@ -52,7 +58,8 @@ def _grid(config: SpecConfig) -> tuple[int, list[dict], dict]:
         index = index * len(clusters) + clusters.index(ref.get("cluster", clusters[0]))
         index = index * len(filters) + filters.index(ref.get("filter", filters[0]))
     except ValueError as exc:
-        raise ValueError("reference must be a specification in the declared grid") from exc
+        raise ValueError(f"reference {ref} is not on the grid. Grid: fixed_effects {[list(x) for x in fe]}, cluster {clusters}, "
+                         f"sample_filters {filters}, controls_mode {config.controls_mode}") from exc
 
     def decode(i: int) -> dict:
         i, sample = divmod(i, len(filters))

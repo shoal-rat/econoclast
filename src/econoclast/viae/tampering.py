@@ -728,6 +728,53 @@ def near_interviews(df, id_cols: list[str] | None = None) -> dict | None:  # noq
             "pairs": [[int(df.index[i]), int(df.index[mate[i]]), round(float(best[i]), 3)] for i in odd[:40]]}
 
 
+_PLACE = re.compile(r"vill|hamlet|commun|neighb|school|class|district|county|canton|town|city|ward|parish|munic|cluster|psu|block|site|"
+                    r"村|乡|镇|县|区|市|社区|学校|班", re.I)
+
+
+def no_neighbours(df, id_cols: list[str] | None = None, treatment: str = "") -> list[dict]:  # noqa: ANN001
+    """People from one village share its wells, wages and weather. A random number generator does not know who lives
+    where, so in its villages neighbours are no more alike than strangers, on any question."""
+    from scipy.stats import f as f_dist
+
+    out = []
+    for g in df.columns:
+        if str(g) == treatment or not _PLACE.search(str(g)):
+            continue
+        sizes = df[g].value_counts()
+        sizes = sizes[sizes >= 4]
+        if not 8 <= len(sizes) <= len(df) / 4:
+            continue
+        part = df[df[g].isin(sizes.index)]
+        rho, wobble, ps, names = [], [], [], []
+        for c in df.columns:
+            if c == g or str(c) == treatment or c in (id_cols or []) or not _numeric(df[c]) or label_like(df, c) or _ID.search(str(c)):
+                continue
+            s = part[[g, c]].dropna()
+            if len(s) < 0.8 * len(part) or s[c].nunique() < 5 or s[c].value_counts(normalize=True).iloc[0] > 0.6:
+                continue
+            y = s[c].rank()
+            by = y.groupby(s[g])
+            n, k = by.size(), by.ngroups
+            within = float(((y - by.transform("mean")) ** 2).sum()) / (len(y) - k)
+            between = float((n * (by.mean() - y.mean()) ** 2).sum()) / (k - 1)
+            m = (len(y) - float((n ** 2).sum()) / len(y)) / (k - 1)
+            if within <= 0 or between > 20 * within:
+                continue  # a trait of the place itself
+            rho.append((between - within) / (between + (m - 1) * within))
+            wobble.append(math.sqrt(2 / (k * m * max(1.0, m - 1))))
+            ps.append(float(f_dist.sf(between / within, k - 1, len(y) - k)))
+            names.append(str(c))
+        if len(rho) < 6:
+            continue
+        mean, error = float(np.mean(rho)), float(np.sqrt(np.sum(np.square(wobble)))) / len(rho)
+        top = max(mean, 0.0) + 1.96 * error
+        if top < 0.012 and min(ps) > 0.05 / len(ps):
+            out.append({"group": str(g), "groups": int(len(sizes)), "variables": names, "mean_icc": round(mean, 4),
+                        "at_most": round(top, 4), "icc": {c: round(r, 4) for c, r in zip(names, rho, strict=True)}})
+    return out
+
+
 def carried(df, rows: list[int], treatment: str, outcome: str) -> dict | None:  # noqa: ANN001
     """What the suspicious rows were carrying: the treatment effect with and without them. With several arms, the
     two arms that hold most of the suspicious rows."""
@@ -958,6 +1005,10 @@ def scan(df, *, treatment: str = "", outcome: str = "", id_cols: list[str] | Non
                 f"{trouble['missing']} id(s) missing from the sequence" if trouble["missing"] else ""]
         twice = [int(i) for i in df.index[df[trouble["column"]].isin(trouble["used_twice"])]]
         flag("ids", "medium" if trouble["used_twice"] else "low", f"{trouble['column']}: " + ", ".join(b for b in bits if b), trouble, twice)
+    for place in no_neighbours(df, ids, treatment)[:2]:
+        flag("no-neighbours", "high" if place["at_most"] < 0.01 else "medium", f"people in the same {place['group']} are no more alike "
+             f"than strangers on any of {len(place['variables'])} questions (average intraclass correlation {place['mean_icc']}, at most "
+             f"{place['at_most']}): real places leave a mark, a random number generator does not", place)
     if pairs := near_interviews(df, ids):
         flag("near-duplicate-interviews", "medium", f"{pairs['respondents']} respondents share nearly every answer with someone "
              "else", pairs, [p[0] for p in pairs["pairs"]])

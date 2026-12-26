@@ -45,6 +45,7 @@ def fit_spec(
     data = data.replace([np.inf, -np.inf], np.nan).dropna()
     if len(data) < max(20, len(cols) + 5):
         return None
+    controls = [c for c in controls if data[c].nunique() > 1]  # "male" among the men says nothing: drop it, as Stata does
 
     if cluster and data[cluster].nunique() < 2:
         return None

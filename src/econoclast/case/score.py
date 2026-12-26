@@ -50,7 +50,7 @@ def compute_fragility(wounds: list[Wound]) -> dict:
     integ = [w for w in wounds if w.blade in INTEGRITY_BLADES or w.conduct]
     if any(w in deep or (w.conduct in PROVEN and w.effective_confidence >= 0.6) for w in integ):
         seal_key = "fractum"
-    elif any(w.severity != "info" for w in integ):
+    elif any(w.conduct or w.severity not in ("info", "low") for w in integ):  # a misprint breaks no seal
         seal_key = "dubium"
     else:
         seal_key = "integrum"

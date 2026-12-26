@@ -19,7 +19,7 @@ def _open_artifact(root: Path, path: str | Path):
     if os.environ.get("ECONOCLAST_CASE_MATERIALS") == "1" and not file.is_relative_to(root):
         raise ValueError("Choose a file supplied for this case.")
     if not file.is_file():
-        raise ValueError("Choose a readable regular file.")
+        raise ValueError(f"Choose a readable regular file: there is none at {path}.")
     name = file.relative_to(root).as_posix() if file.is_relative_to(root) else str(file)
     try:
         with file.open("rb") as stream:

@@ -152,8 +152,8 @@ def test_only_reference_available_is_not_evidence_of_stability(tmp_path):
 
 
 def test_reference_must_be_in_the_declared_grid(tmp_path):
-    cfg = SpecConfig(**_data(tmp_path), cluster=["group"], reference={"cluster": ""})
-    with pytest.raises(ValueError, match="declared grid"):
+    cfg = SpecConfig(**_data(tmp_path), cluster=["group"], reference={"controls": ["nobody_measured_this"]})
+    with pytest.raises(ValueError, match="controls_pool; not in it: ..nobody_measured_this"):
         run_multiverse(cfg)
 
 

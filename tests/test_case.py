@@ -87,6 +87,8 @@ def test_seal_reads_integrity_wounds():
     spin = compute_fragility([Wound(blade="fucus", title="t", severity="medium", detail="", quote="q" * 20,
                                     verified=True)])
     assert spin["seal"] == "dubium"
+    misprint = compute_fragility([Wound(blade="abacus", title="25.61 for 25.16", severity="low", detail="", confidence=0.99)])
+    assert misprint["seal"] == "integrum"
     forged = compute_fragility([Wound(blade="falsum", title="dup rows", severity="high", detail="",
                                       evidence_kind="computation", artifacts=["out/f.json"], confidence=0.8)])
     assert forged["seal"] == "fractum" and forged["score"] >= 45

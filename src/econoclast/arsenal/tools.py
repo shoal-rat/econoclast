@@ -36,6 +36,10 @@ class Arsenal:
     # ------------------------------------------------------------ helpers
     def _resolve(self, path: str) -> Path:
         if os.environ.get("ECONOCLAST_CASE_MATERIALS") == "1":
+            root = self.case.root.resolve()
+            folder = (root / Path(path).expanduser()).resolve()
+            if folder.is_dir() and folder.is_relative_to(root):
+                return folder
             return self.case.root / artifact_ref(self.case.root, path)["path"]
         p = Path(path).expanduser()
         return p if p.is_absolute() else self.case.root / p
@@ -735,6 +739,9 @@ class Arsenal:
         from econoclast.case.tabula import write_tabula
 
         fraud_call = fraud_call.strip().lower()
+        fraud_call = {"fabrication": "fabricated", "copying": "fabricated", "fraud": "fabricated", "fake": "fabricated",
+                      "manipulation": "manipulated", "alteration": "manipulated", "omission": "manipulated",
+                      "suspected": "suspicious", "error": "clean", "honest": "clean", "genuine": "clean"}.get(fraud_call, fraud_call)
         if fraud_call and fraud_call not in RULING_KEYS:
             return {"error": f"fraud_call is one of {', '.join(RULING_KEYS)}"}
         if fraud_call and set(read_odds(fraud_odds)) != set(FRAUD_KEYS):

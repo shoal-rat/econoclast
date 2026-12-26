@@ -174,3 +174,31 @@ def test_fetch_paper_records_the_file(tmp_path, monkeypatch):
     assert res["ok"] and res["path"] == "paper/p.pdf"
     ev = [e for e in case.events() if e["kind"] == "acquired"][-1]
     assert ev["filetype"] == "pdf" and ev["ok"] is True
+
+
+def test_a_table_of_standard_deviations_is_one_question(armed):
+    from econoclast.tesserae.abacus import check
+    from econoclast.tesserae.claims import extract_statistics
+
+    table = "\n".join(f"Item {k} {5 + k}.1*** (3.{k}0)" for k in range(6))
+    flags = check(extract_statistics(table, table="Table 1", source="table"))
+    assert len(flags) == 1 and "standard deviations" in flags[0]["issue"]
+    alone = check(extract_statistics("a 0.50*** (0.10)\nb 0.40*** (0.30)\nc 0.90*** (0.20)\nd 0.70*** (0.10)", source="table"))
+    assert len(alone) == 1 and "0.4/0.3" in alone[0]["issue"]
+
+
+def test_code_audit_reads_a_folder_when_only_case_files_are_allowed(armed, monkeypatch):
+    case, a = armed
+    monkeypatch.setenv("ECONOCLAST_CASE_MATERIALS", "1")
+    (case.path("data") / "clean.do").write_text("drop if income > 90000\nregress y x\n")
+    assert a.audit_code("data")["n_files"] == 1
+    with pytest.raises(ValueError):
+        a.audit_code("..")
+
+
+def test_the_ruling_understands_near_words(armed):
+    case, a = armed
+    res = a.pronounce_verdict("h", "a", "c", fraud_call="fabrication", fraud_confidence=0.9, fraud_case="x",
+                              fraud_odds=dict(fabrication=.9, alteration=.1, omission=.1, copying=.1, error=.05),
+                              fraud_reasons=dict.fromkeys(("fabrication", "alteration", "omission", "copying", "error"), "why"))
+    assert "error" not in res and json.loads(case.path("verdict.json").read_text())["ruling"]["call"] == "fabricated"

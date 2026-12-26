@@ -132,10 +132,13 @@ A thousand roads. With data:
 Without data: compute how small a bias, a reclassification or a trend difference would erase the result, then go on.""",
     "curia": """\
 Pronounce. review_claim(...) sums up what is left of the claim. Then pronounce_verdict(...):
-- fraud_call: fabricated, manipulated, suspicious or clean. Commit to the one you believe;
+- fraud_call: fabricated (made up or copied), manipulated (changed, hidden or hand-picked), suspicious or clean. The call
+  follows your odds: when one kind of fraud stands above one half, name it, fabricated or manipulated, and let
+  fraud_confidence carry the doubt. suspicious is for a serious lead below one half. An honest paper gets clean, said just as
+  plainly, whatever its misprints and overstatements: clearing a good paper is worth as much as catching a bad one;
 - fraud_confidence: how sure you are, 0 to 1. Your doubt goes in this number, so the words can stay plain;
-- fraud_odds: a probability for each of fabrication, alteration, omission, copying and error (honest mistake). Work
-  them out with proclaim("curia", focus="error_or_fraud") from everything on record, not from the last thing you saw;
+- fraud_odds: a probability for each of fabrication, alteration, omission, copying and error. error is the chance that an
+  honest mistake explains the worst thing you found, not that the paper contains a typo. Work them out with proclaim("curia", focus="error_or_fraud") from everything on record, not from the last thing you saw;
 - fraud_reasons: for each of the five, why that number: the traces behind it, or the tests that came back clean;
 - fraud_case: what was done, where it shows, what it bought, in two to four sentences;
 - headline: one sentence the traveller will remember;
@@ -198,6 +201,9 @@ GUIDES = {
               "and the test that catches it. Try every new test on a fake and an honest dataset you simulate yourself: "
               "keep it when it tells them apart.",
     "no_data": "No dataset is the normal case, and a table still talks. Work outward from the printed numbers.\n"
+               "0. If the paper prints its data (an appendix listing, a figure you can digitize), type it in and recompute "
+               "everything: each mean, each count in the prose (\"thirteen firms fell\"), each regression. Whoever changed the data "
+               "had to change it everywhere, and usually forgot a sentence.\n"
                "1. Rebuild. Copy every descriptive and result table into notes/. Denominators, group means, SDs, "
                "percentages, N by column, t and p, implied residual variance (SE times root N): table_constraints and "
                "table_forensics tell you which cells cannot coexist. Start with the mean, SD, minimum and maximum of every "
@@ -229,6 +235,11 @@ GUIDES = {
                       "- Concealment. A step missing from the text, a comment deleted from the code, a footnote that denies "
                       "it, a refusal or a changing story when asked, a silent correction.\n"
                       "- Consequence. Undo it: if the headline barely moves, a liar had no reason.\n"
+                      "- Reach. Nobody invents only the clock. When one part of a record cannot have happened (one interviewer in "
+                      "two homes at once, visits on a day the office was shut), a made-up survey explains it better than any slip. "
+                      "Follow it into the rest: do neighbours resemble each other, do answers hang together the way people's do, "
+                      "does each interviewer have a habit, does the second round remember the first? A file that fails there "
+                      "too was never collected, whether or not the impossible part carries the headline.\n"
                       "Then put numbers on it. Start from what is usual (misprints are in most papers, hidden choices in many, "
                       "invented data in a few in a hundred), multiply by how much better each trace fits one story than the "
                       "other, and count correlated traces once. Write the result into odds and into fraud_odds.",
@@ -245,6 +256,8 @@ GUIDES = {
                "original language and in translation: copying likes to cross a language. Look for older papers on the same "
                "setting, theses, working papers, consultancy reports, retracted articles, and public datasets with the same "
                "shape. Download every serious candidate and run match_source against the paper and against the data. "
+               "Then match the paper's own files against each other, each sample and wave with every other: a second survey is "
+               "often the first one shuffled, renumbered and shifted, and same_people finds the partners. "
                "Identical estimates in a different country, year or sample are fabrication by relabelling. Check the dates to "
                "see who came first. For each reference that carries weight, open it and see whether it says what it is cited for.",
     "noise": "Added jitter, masking or swapped records leave traces: grid violations, clipped endpoints, variance "

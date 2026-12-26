@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 
@@ -316,6 +317,12 @@ def arsenal(case_dir: str = typer.Option("", "--case", help="The case folder to 
         case = Case.create(paper="(attached to an interactive agent session)", note="mcp")
         case.update_meta(status="attached")
         case_dir = str(case.root)
+        try:
+            main(case_dir)
+        finally:
+            if case.root.exists() and not case.events():
+                shutil.rmtree(case.root, ignore_errors=True)  # this session never opened a paper
+        return
     main(case_dir)
 
 
