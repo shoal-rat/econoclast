@@ -72,6 +72,9 @@ All notable changes to Econoclast are documented here. Format follows
 
 ### Fixed
 - `audit_code` works on folders under guarded permissions. It failed in every call before.
+- A hunt started from the command line goes on when nobody is there to answer a request for a file, always takes its agent
+  with it when it ends early, and `econoclast resume` picks up one whose process died.
+- Excel workbooks with a misspelt layout setting open.
 - `match_source` compares rows with missing values; `mille_viae` accepts the paper's own specification as the reference;
   a tool that fails says why.
 - Tables with standard errors on a separate row no longer raise false alarms, and dates, clock times, ids and

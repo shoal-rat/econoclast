@@ -407,3 +407,55 @@ def test_an_empty_region_list_turns_the_guard_off(fake):
     s = fake(["verdict"])
     s.region_guard, s.blocked_regions = True, []
     assert Hunt(Case.create(paper="p"), s).guard is None
+
+
+def test_the_command_line_resumes_a_hunt_whose_process_died(monkeypatch):
+    from typer.testing import CliRunner
+
+    from econoclast import cli
+
+    case = Case.create(paper="p.pdf")
+    case.update_meta(status="running", pid=99999999, waiting_plea="ab12")
+    followed = []
+    monkeypatch.setattr("econoclast.sicarius.Hunt", lambda c: type("H", (), {"label": "fake"})())
+    monkeypatch.setattr(cli, "_follow", lambda c, h, **kw: followed.append((c.id, c.meta()["waiting_plea"])))
+    result = CliRunner().invoke(cli.app, ["resume", case.id])
+    assert result.exit_code == 0, result.output
+    assert followed == [(case.id, None)]
+
+
+@pytest.mark.parametrize("trouble", ["stop", "crash"])
+def test_a_command_line_hunt_takes_its_agent_with_it(monkeypatch, trouble):
+    import os
+    import signal
+
+    from econoclast import cli
+
+    before = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGHUP)}
+    case, done, calls = Case.create(paper="p.pdf"), threading.Event(), []
+
+    class Fake:
+        def run(self, resume=""):
+            case.emit("station", station="forum")
+            done.wait(10)
+
+        def abort(self):
+            calls.append(case.meta()["runner_pid"])
+            done.set()
+
+    def shown(_case, _event):
+        if trouble == "crash":
+            raise RuntimeError("the screen broke")
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    monkeypatch.setattr(cli, "_print_event", shown)
+    try:
+        if trouble == "crash":
+            with pytest.raises(RuntimeError):
+                cli._follow(case, Fake())
+        else:
+            cli._follow(case, Fake())
+    finally:
+        for s, handler in before.items():
+            signal.signal(s, handler)
+    assert calls == [os.getpid()]

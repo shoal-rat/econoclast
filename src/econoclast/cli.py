@@ -205,8 +205,9 @@ def resume(case_id: str = typer.Argument(..., help="The case id (see `econoclast
     import os
 
     from econoclast.case.store import Case
-    from econoclast.sicarius import Hunt, NoAgent
+    from econoclast.sicarius import Hunt, NoAgent, reap_orphans
 
+    reap_orphans()  # a hunt whose process died still says "running"
     case = Case(case_id) if Path(case_id).expanduser().is_dir() else Case.load(case_id)
     if case.verdict() is not None:
         console.print("[yellow]That hunt already has its verdict.[/]")
@@ -225,9 +226,20 @@ def resume(case_id: str = typer.Argument(..., help="The case id (see `econoclast
 
 def _follow(case, h, *, resume: str = "", seen: int = 0) -> None:  # noqa: ANN001
     """Run the hunt in a thread and print its events in the terminal."""
+    import contextlib
+    import os
+    import signal
     import threading
     import time
 
+    def called_off(*_):  # noqa: ANN002, ANN202
+        raise KeyboardInterrupt
+
+    if threading.current_thread() is threading.main_thread():
+        for name in ("SIGTERM", "SIGHUP"):  # the app's stop button, a closed terminal
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), called_off)
+    case.update_meta(runner_pid=os.getpid())
     t = threading.Thread(target=lambda: h.run(resume=resume), daemon=True)
     t.start()
     try:
@@ -237,9 +249,14 @@ def _follow(case, h, *, resume: str = "", seen: int = 0) -> None:  # noqa: ANN00
                 _print_event(case, ev)
             time.sleep(0.4)
     except KeyboardInterrupt:
-        console.print("[yellow]Calling off the hunt…[/]")
+        with contextlib.suppress(OSError):  # the terminal may be gone
+            console.print("[yellow]Calling off the hunt…[/]")
         h.abort()
         t.join(timeout=15)
+    except BaseException:
+        h.abort()  # never leave the agent running with nobody listening
+        t.join(timeout=15)
+        raise
     v = case.verdict()
     if v:
         f = v["fragility"]
