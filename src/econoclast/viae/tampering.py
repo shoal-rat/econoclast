@@ -514,6 +514,7 @@ def vanished_rounding(df, id_cols: list[str] | None = None) -> list[dict]:  # no
 
 
 _GUESSED = re.compile(r"minute|hour|time.?spent|spent|estimate|guess|duration|分钟|小时|时长", re.I)
+_CLOCKED = re.compile(r"second|(?:^|[_\W])(?:sec|secs|ms|msec|timer|latency|rt)(?:$|[_\W\d])|page.?time|秒|计时", re.I)  # a machine timed it
 
 
 def unrounded_guesses(df, id_cols: list[str] | None = None) -> list[dict]:  # noqa: ANN001
@@ -524,7 +525,7 @@ def unrounded_guesses(df, id_cols: list[str] | None = None) -> list[dict]:  # no
     families = _families(df, id_cols, 1) or {}
     single = {str(c): [c] for c in df.columns if _numeric(df[c]) and c not in {x for v in families.values() for x in v}}
     for name, cols in {**families, **single}.items():
-        if not _GUESSED.search(name):
+        if not _GUESSED.search(name) or _CLOCKED.search(name):
             continue
         x = np.concatenate([df[c].dropna().astype(float).to_numpy() for c in cols])
         x = x[x >= 10]
