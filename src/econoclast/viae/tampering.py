@@ -228,6 +228,10 @@ def _jittered_twins(df, id_cols, treatment, outcome, least: int = 60) -> dict:  
     expected = cut * int(ok.sum())
     p = max(p, float(binom.sf(len(hits) - 1, int(ok.sum()), cut))) if len(hits) else 1.0
     rows = [[int(sub.index[i]), int(sub.index[near[i, first[i]]])] for i in hits]
+    apart = [abs(int(i) - int(near[i, first[i]])) for i in hits]
+    drift = np.abs(np.diff(ranks, axis=0)).mean()  # a random order moves a third of the way from row to row
+    if len(apart) and np.median(apart) <= 2 and drift < 0.1:
+        return {"ran": False, "reason": "a series over time: each period looks like the one before"}
     return {"ran": True, "columns": [str(c) for c in cols], "dimension": round(dim, 1), "rows_checked": int(ok.sum()),
             "suspicious_rows": len(hits), "expected": round(expected, 2), "p": p,
             "pairs": rows[:60], "suspect": p < 1e-7 and len(hits) >= max(5, 8 * expected)}
@@ -254,8 +258,8 @@ def jittered_grid(series) -> dict | None:  # noqa: ANN001
         phase = 2 * np.pi * x / g
         r = math.hypot(np.cos(phase).mean(), np.sin(phase).mean())
         off = np.abs(x / g - np.round(x / g)) * g
-        exact = float((off < 1e-9 * max(1.0, np.abs(x).max())).mean())
-        if len(x) * r ** 2 > 30 and r > 0.25 and exact < 0.2 and float(np.cos(phase).mean()) > 0.9 * r:
+        exact = float((off < np.maximum(1e-9 * max(1.0, np.abs(x).max()), 3e-6 * np.abs(x))).mean())  # single precision
+        if len(x) * r ** 2 > 30 and r > 0.33 and exact < 0.2 and float(np.cos(phase).mean()) > 0.9 * r:
             return {"grid": g, "share_exactly_on_grid": round(exact, 3), "noise_sd": round(float(np.sqrt((off ** 2).mean())), 4),
                     "strength": round(r, 3)}
     return None
@@ -431,6 +435,9 @@ def broken_formulas(df, id_cols: list[str] | None = None) -> list[dict]:  # noqa
             continue  # rounding, not retyping
         if kept.nunique() < 10 or kept.value_counts(normalize=True).iloc[0] > 0.5:
             continue
+        busy = [c for c in used if (full[c][exact] != full[c].mode().iloc[0]).mean() > 0.05]
+        if len(busy) < 2:
+            continue  # one column plus a flag that is off in the rows that fit: a sum of two parts needs two parts
         rest = df.loc[full.index[odd], [c for c in df.columns if c not in (y, *used) and _numeric(df[c])]].astype(float)
         if len(rest.columns) and (np.abs(rest.to_numpy() - gap[odd][:, None]) <= loose + 1e-9).mean(axis=0).max() > 0.8:
             continue  # the difference is another column: a part of the sum we had not seen
