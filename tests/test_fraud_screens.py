@@ -316,6 +316,28 @@ def test_invented_villages_have_no_neighbours():
     assert sum("no-neighbours" in tests for tests in named) >= 3
 
 
+def panel(seed: int) -> pd.DataFrame:
+    rng, rows = np.random.default_rng(seed), []
+    for c in range(27):
+        level, x = rng.normal(50, 15), 0.0
+        for year in range(1990, 2019):
+            x = .8 * x + rng.normal(0, 2)
+            rows.append((f"C{c:02d}", year, round(level + .3 * (year - 1990) + x, 2)))
+    return pd.DataFrame(rows, columns=["country", "year", "rd_spending"])
+
+
+def test_gaps_filled_in_with_a_ruler_show():
+    alarms = sum(bool(tampering.filled_gaps(panel(s))) for s in range(40))
+    assert alarms == 0
+    d = panel(1)
+    for c in ("C03", "C11", "C19", "C24"):  # drag the last two years down the sheet
+        i = d.index[d.country == c][-6:]
+        d.loc[i, "rd_spending"] = (d.rd_spending[i[0] - 1] + .73 * np.arange(1, 7)).round(2)
+    found = tampering.filled_gaps(d)
+    assert found[0]["column"] == "rd_spending" and {r["unit"] for r in found[0]["lines"]} == {"C03", "C11", "C19", "C24"}
+    assert "filled-gaps" in {f["test"] for f in tampering.scan(d)["flags"]}
+
+
 def test_shared_numbers_and_sentences_are_found():
     old = ("Rural households reported a mean yearly income of 4,317 yuan in the first wave. The estimates are 0.1372 "
            "(0.0413), 0.2281 (0.0977) and 0.3164 (0.1205) with 2,914 observations in 57 villages and 11 counties.")

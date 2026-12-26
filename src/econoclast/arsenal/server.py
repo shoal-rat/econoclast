@@ -230,7 +230,8 @@ def build_server(case_dir: str):  # noqa: ANN201
         answers reused at a constant step, totals typed over so that they break their own formula, change that is spread
         evenly up to a ceiling, rounding that vanishes between two readings, repeated measures that ignore each other,
         rows out of sequence in an otherwise sorted file, holes in the ids, columns made from another column plus a
-        constant, columns out of a random number generator, interviews that match on nearly every answer, last-digit and
+        constant, columns out of a random number generator, villages whose people have nothing in common, panel gaps filled
+        in with a ruler, interviews that match on nearly every answer, last-digit and
         Benford tests, heaping, impossible values, and (with treatment + baseline covariates) Carlisle's test for balance
         that is too good for a randomisation. For Excel files it also reads the fonts (rows pasted in from elsewhere), the
         calculation chain, which remembers where moved rows used to sit, and the edit history: give it the authors'

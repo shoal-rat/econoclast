@@ -78,6 +78,24 @@ def type_over_a_total(d, rng):
     return d
 
 
+def fill_gaps_with_a_ruler(d, rng):
+    key = tampering._panel(d)
+    if key is None or key[1] is None:
+        return None
+    t, u = key
+    cols = [c for c in measured(d) if c not in key]
+    if not cols:
+        return None
+    c, d = cols[-1], d.sort_values([u, t]).reset_index(drop=True)
+    d[c], before = d[c].astype(float), d[c].astype(float).copy()
+    for unit in rng.choice(d[u].unique(), max(3, d[u].nunique() // 5), False):
+        i = d.index[d[u] == unit]
+        if len(i) >= 8:
+            a, b = d.loc[i[-7:-5], c]
+            d.loc[i[-5:], c] = (b + (b - a) * np.arange(1, 6)).round(places(before))
+    return d if (d[c] != before).sum() > 5 else None
+
+
 def second_survey(d, rng):
     """Two honest halves of one file, and a "second survey" made of rows of the first: shuffled, stretched, shifted."""
     order = rng.permutation(len(d))
@@ -94,7 +112,8 @@ def second_survey(d, rng):
 
 FORGERIES = {"paste a block of rows": paste_a_block, "copy people": copy_people,
              "copy people and add noise": copy_people_and_add_noise,
-             "copy people and shift the outcome": copy_people_and_shift_the_outcome, "type over a total": type_over_a_total}
+             "copy people and shift the outcome": copy_people_and_shift_the_outcome, "type over a total": type_over_a_total,
+             "fill a panel's gaps with a ruler": fill_gaps_with_a_ruler}
 
 
 def flags(d: pd.DataFrame) -> set[tuple[str, str]]:

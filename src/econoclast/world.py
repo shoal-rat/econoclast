@@ -272,6 +272,7 @@ SCREENS: dict[str, tuple[str, str]] = {
     "flat-change": ("change drawn evenly up to a ceiling", "变化量均匀到顶"),
     "vanished-rounding": ("rounding that vanished", "取整习惯消失"),
     "unrounded-guesses": ("guesses nobody rounded", "估计值没人取整"),
+    "filled-gaps": ("gaps filled in with a ruler", "用直线补出来的数据"),
     "no-neighbours": ("neighbours who share nothing", "同村人毫无相似"),
     "unrelated-repeats": ("repeats that ignore each other", "重复测量互不相关"),
     "mixed-fonts": ("two fonts in one column", "一列数字两种字体"),

@@ -776,6 +776,79 @@ def no_neighbours(df, id_cols: list[str] | None = None, treatment: str = "") -> 
     return out
 
 
+_TIME = re.compile(r"^(?:year|yr|wave|time|period|quarter|qtr|month|date|t|年份?|年度|季度|月份?|时间)$|year$|年份$", re.I)
+
+
+def _panel(df) -> tuple[object, object] | None:  # noqa: ANN001
+    """The time column and the unit column (None for a single series) under which every row is one unit at one time."""
+    times = [c for c in df.columns if _TIME.search(str(c)) and _numeric(df[c]) and 6 <= df[c].nunique() and df[c].notna().all()]
+    for t in times:
+        if df[t].is_unique:
+            return t, None
+        for u in df.columns:
+            if u != t and df[u].notna().all() and 2 <= df[u].nunique() <= len(df) / 5 and not df.duplicated([u, t]).any():
+                return t, u
+    return None
+
+
+def filled_gaps(df, id_cols: list[str] | None = None) -> list[dict]:  # noqa: ANN001
+    """Missing years filled in with a ruler: a series that jumps about for years and then moves by exactly the same step,
+    or the same percentage, several times running. Dragging a cell down a spreadsheet does that; the economy does not."""
+    key = _panel(df)
+    if key is None:
+        return []
+    t, u = key
+    out = []
+    ordered = df.sort_values([u, t] if u is not None else [t])
+    who = ordered[u].to_numpy() if u is not None else np.zeros(len(df))
+    when = ordered[t].to_numpy(float)
+    same3 = (who[2:] == who[:-2]) & np.isclose(np.diff(when)[1:], np.diff(when)[:-1])
+    if same3.sum() < 30:
+        return []
+    for c in df.columns:
+        if c in (t, u) or c in (id_cols or []) or not _numeric(df[c]) or label_like(df, c) or df[c].nunique() < 20:
+            continue
+        x = ordered[c].astype("Float64").to_numpy("float64", na_value=np.nan)
+        unit = 10.0 ** -_decimals(x[np.isfinite(x)][:400])
+        best = None
+        for kind in ("step", "percentage"):
+            if kind == "percentage" and not (np.nanmin(x) > 0):
+                continue
+            with np.errstate(all="ignore"):
+                y = np.log(x) if kind == "percentage" else x
+                step = np.diff(y)
+                bend = np.abs(np.diff(step))
+                grain = 2.01 * (unit / np.abs(x[1:-1]) if kind == "percentage" else unit)  # rounding alone bends this much
+            fine = same3 & np.isfinite(bend)
+            usual = float(np.median(bend[fine])) if fine.sum() >= 30 else 0.0
+            grain = np.broadcast_to(grain, bend.shape)
+            straight = fine & (bend <= grain) & (np.abs(step[1:]) > 10 * grain)
+            chance = float(np.mean(np.minimum(1.0, grain[fine] / max(usual, 1e-300))))
+            if usual <= 0 or chance > 0.05:
+                continue  # a series that is smooth by nature, or printed too coarsely to tell
+            runs, i = [], 0
+            while i < len(straight):
+                j = i
+                while j < len(straight) and straight[j]:
+                    j += 1
+                if j - i >= 3:
+                    runs.append((i, j + 2))  # points i .. j+1 lie on one line
+                i = max(j, i + 1)
+            seen, lines = set(), []
+            for a, b in runs:
+                if (mark := (tuple(when[a:b]), tuple(np.round(x[a:b], 9)))) not in seen:  # a national series repeats in every unit
+                    seen.add(mark)
+                    ends = (a == 0 or who[a - 1] != who[a], b == len(x) or who[b] != who[b - 1])
+                    lines.append({"unit": None if u is None else str(who[a]), "from": float(when[a]), "to": float(when[b - 1]),
+                                  "points": b - a, "at_the_edge": bool(any(ends)), "rows": [int(r) for r in ordered.index[a:b]]})
+            if lines and len(x) * chance ** 3 < 0.01 * len(lines) and (best is None or len(lines) > len(best["lines"])):
+                best = {"column": str(c), "same": kind, "lines": lines, "cells": sum(r["points"] for r in lines),
+                        "units": len({r["unit"] for r in lines}), "of_units": int(df[u].nunique()) if u is not None else 1}
+        if best and best["cells"] < 0.5 * len(x) and (len(best["lines"]) >= 3 or max(r["points"] for r in best["lines"]) >= 7):
+            out.append(best)
+    return sorted(out, key=lambda f: -f["cells"])
+
+
 def carried(df, rows: list[int], treatment: str, outcome: str) -> dict | None:  # noqa: ANN001
     """What the suspicious rows were carrying: the treatment effect with and without them. With several arms, the
     two arms that hold most of the suspicious rows."""
@@ -1006,6 +1079,14 @@ def scan(df, *, treatment: str = "", outcome: str = "", id_cols: list[str] | Non
                 f"{trouble['missing']} id(s) missing from the sequence" if trouble["missing"] else ""]
         twice = [int(i) for i in df.index[df[trouble["column"]].isin(trouble["used_twice"])]]
         flag("ids", "medium" if trouble["used_twice"] else "low", f"{trouble['column']}: " + ", ".join(b for b in bits if b), trouble, twice)
+    if ruled := filled_gaps(df, ids):
+        top = ruled[0]
+        flag("filled-gaps", "medium", f"{top['column']} moves by exactly the same {top['same']} for {max(r['points'] for r in top['lines']) - 1} "
+             f"periods running in {top['units']} of {top['of_units']} unit(s), {top['cells']} cells in all"
+             + (f"; {len(ruled) - 1} more column(s) do it too" if len(ruled) > 1 else "")
+             + ": gaps filled in with a ruler. Does the source do that, or did the authors, and do they say so?",
+             [{k: (v if k != "lines" else [{a: b for a, b in r.items() if a != "rows"} for r in v[:12]]) for k, v in f.items()}
+              for f in ruled[:8]], sorted({r for f in ruled[:8] for line in f["lines"] for r in line["rows"]}))
     for place in no_neighbours(df, ids, treatment)[:2]:
         flag("no-neighbours", "high" if place["at_most"] < 0.01 else "medium", f"people in the same {place['group']} are no more alike "
              f"than strangers on any of {len(place['variables'])} questions (average intraclass correlation {place['mean_icc']}, at most "
