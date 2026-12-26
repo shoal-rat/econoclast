@@ -48,10 +48,10 @@ def compute_fragility(wounds: list[Wound]) -> dict:
 
     band = band_for(score)
     integ = [w for w in wounds if w.blade in INTEGRITY_BLADES or w.conduct]
-    if any(w in deep or (w.conduct in PROVEN and w.effective_confidence >= 0.6) for w in integ):
+    honest = [w for w in integ if (w.data.get("inquiry") or {}).get("decision") == "error"]  # a mistake breaks no seal
+    if any((w in deep and w not in honest) or (w.conduct in PROVEN and w.effective_confidence >= 0.6) for w in integ):
         seal_key = "fractum"
-    elif any(w.conduct or (w.severity not in ("info", "low") and (w.data.get("inquiry") or {}).get("decision") != "error")
-             for w in integ):  # an honest mistake breaks no seal
+    elif any(w.conduct or w in deep or (w.severity not in ("info", "low") and w not in honest) for w in integ):
         seal_key = "dubium"
     else:
         seal_key = "integrum"

@@ -91,6 +91,9 @@ def test_seal_reads_integrity_wounds():
     slip = compute_fragility([Wound(blade="speculum", title="empty rows counted", severity="medium", detail="", confidence=0.99,
                                     data={"inquiry": {"decision": "error", "act_status": "alteration"}})])
     assert misprint["seal"] == slip["seal"] == "integrum"
+    grave = compute_fragility([Wound(blade="abacus", title="impossible interval", severity="high", detail="", confidence=0.99,
+                                     artifacts=["out/a.json"], data={"inquiry": {"decision": "error"}})])
+    assert grave["seal"] == "dubium"
     forged = compute_fragility([Wound(blade="falsum", title="dup rows", severity="high", detail="",
                                       evidence_kind="computation", artifacts=["out/f.json"], confidence=0.8)])
     assert forged["seal"] == "fractum" and forged["score"] >= 45
