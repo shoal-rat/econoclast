@@ -60,6 +60,8 @@
 
 为了量一量这一步的本事，我们把七种手法各埋进 100 份合成数据，每一种至少抓到 97 份。100 份诚实的问卷没有一份误报，随机抽国家的 100 个样本误报了 1 个。你可以自己跑一遍：`python tools/dev/forgery_trials.py`。
 
+**你们常用的文件它都能直接打开**：Stata、EViews、SPSS、SAS、R、Excel 和 CSV，配套的 Stata、EViews、SPSS、SAS、R、Python 代码也看得懂，电脑上不用装这些软件。
+
 它还会上网比对，看数字、句子和整列数据是不是从别人那里拿来的，核实参考文献是否真的存在，再翻出论文的早期版本，看哪些结果悄悄消失了。
 
 ## 没有公开数据？这才是常态
@@ -119,13 +121,13 @@ codex mcp add econoclast -- econoclast arsenal
 
 然后直接说：“用 econoclast 查一下这篇论文有没有造假：*链接*。”工具、指令和 PDF 报告都一样，图形界面里还能看到实时进展。
 
-Apple 芯片、macOS 14 及以上的 Mac 也可以下载 [DMG](https://github.com/shoal-rat/econoclast/releases)。请选最新的预发布版，稳定版 2.1.0 还没有造假判定和 PDF 报告。应用没有经过 Apple 公证，第一次打开要右键点“打开”。[构建说明](docs/releases.md)
+Apple 芯片、macOS 14 及以上的 Mac 也可以下载 [DMG](https://github.com/shoal-rat/econoclast/releases)。下载最新版即可。应用没有经过 Apple 公证，第一次打开要右键点“打开”。[构建说明](docs/releases.md)
 
 ### 要花多少
 
 上一版用 Claude Code 完成的八次调查，按 API 价格折算，每次用掉约 2 到 10 美元的 token，多数在 10 到 16 分钟之间。订阅用户在额度内不另付费。中途用完额度也没关系，恢复后可以从停下的地方接着查。
 
-用 Codex 时，默认是最高推理档位的 `gpt-6.3-astra`。两个都装了，就用 `--backend claude` 或 `--backend codex` 来选。
+用 Codex 时，默认是最高推理档位的 `gpt-6.3-astra`，查得也更久：一般半小时左右，盲测里最长的一次用了 53 分钟。两个都装了，就用 `--backend claude` 或 `--backend codex` 来选。
 
 **想知道 token 该花在哪篇，先把整个文件夹筛一遍。** 初筛只在本机核对印出来的数字，一个 token 都不用：
 

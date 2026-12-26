@@ -134,10 +134,12 @@ Without data: compute how small a bias, a reclassification or a trend difference
 Pronounce. review_claim(...) sums up what is left of the claim. Then pronounce_verdict(...):
 - fraud_call: fabricated (made up or copied), manipulated (changed, hidden or hand-picked), suspicious or clean. The call
   follows your odds: when one kind of fraud stands above one half, name it, fabricated or manipulated, and let
-  fraud_confidence carry the doubt. suspicious is for a serious lead below one half. An honest paper gets clean, said just as
+  fraud_confidence carry the doubt. Say to yourself what the act bought: that sentence is the heart of the accusation, and a
+  change that bought nothing is an error to report under a clean or suspicious call. suspicious is for a serious lead below one half. An honest paper gets clean, said just as
   plainly, whatever its misprints and overstatements: clearing a good paper is worth as much as catching a bad one;
 - fraud_confidence: how sure you are, 0 to 1. Your doubt goes in this number, so the words can stay plain;
-- fraud_odds: a probability for each of fabrication, alteration, omission, copying and error. error is the chance that an
+- fraud_odds: a probability for each of fabrication, alteration, omission, copying and error. The first four mean done to
+  deceive, on something the claims rest on; records that somebody merely touched belong under error. error is the chance that an
   honest mistake explains the worst thing you found, not that the paper contains a typo. Work them out with proclaim("curia", focus="error_or_fraud") from everything on record, not from the last thing you saw;
 - fraud_reasons: for each of the five, why that number: the traces behind it, or the tests that came back clean;
 - fraud_case: what was done, where it shows, what it bought, in two to four sentences;
@@ -243,12 +245,18 @@ GUIDES = {
                       "that is always there.\n"
                       "- Concealment. A step missing from the text, a comment deleted from the code, a footnote that denies "
                       "it, a refusal or a changing story when asked, a silent correction.\n"
-                      "- Consequence. Undo it: if the headline barely moves, a liar had no reason.\n"
+                      "- Purchase. Fraud buys something: a bigger or significant effect, a second study, a sample nobody collected. "
+                      "Undo the change and rerun the headline. When the claim stands without it, look to the laboratory: software "
+                      "that hits a timeout carries the last answer forward, an experimenter pushes stuck participants on or finishes "
+                      "their survey by hand, a raw file and a cleaned one are saved on different days. All of these leave status codes "
+                      "that disagree, impossible fields and records the program would have skipped. An undisclosed repair that sells "
+                      "nothing is a finding, with the question you would put to the authors, and its weight goes on error.\n"
                       "- Reach. Nobody invents only the clock. When one part of a record cannot have happened (one interviewer in "
                       "two homes at once, visits on a day the office was shut), a made-up survey explains it better than any slip. "
                       "Follow it into the rest: do neighbours resemble each other, do answers hang together the way people's do, "
                       "does each interviewer have a habit, does the second round remember the first? A file that fails there "
-                      "too was never collected, whether or not the impossible part carries the headline.\n"
+                      "too was never collected, whether or not the impossible part carries the headline. Extent decides: a failure "
+                      "that runs through the whole file is a survey nobody ran, nine odd records from one session are an incident.\n"
                       "Then put numbers on it. Start from what is usual (misprints are in most papers, hidden choices in many, "
                       "invented data in a few in a hundred), multiply by how much better each trace fits one story than the "
                       "other, and count correlated traces once. Write the result into odds and into fraud_odds.",

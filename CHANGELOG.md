@@ -37,10 +37,22 @@ All notable changes to Econoclast are documented here. Format follows
   columns typed in two fonts, and an effect that sits in the rows somebody disturbed. Old `.xls` files are read too.
 - `table_forensics` checks every SD against its own minimum and maximum (`summary_rows`) and a printed standard error
   against the SDs and sample sizes.
+- **EViews, Stata, SPSS, SAS and R files open directly**, with no licence for any of them: `.wf1`, `.dta`, `.sav`, `.por`,
+  `.sas7bdat`, `.xpt`, `.rds`, `.rda`. `audit_code` reads `.do`, `.prg`, `.sps`, `.sas`, `.R` and `.py`.
+- **Blind tests.** Papers forged by others, with sealed answers, and real papers whose fate is public:
+  [docs/blind-tests.md](docs/blind-tests.md) has every result, the misses included.
+- Screens learned from what the blind tests missed: neighbours who share nothing, gaps in a panel filled in with a ruler,
+  and a second survey made from the first (`match_source`).
+- `tools/dev/real_data_trials.py` plants forgeries in real public files and counts what is caught and what is wrongly flagged.
+- `abacus(cells=[...])` and `check_references(references=[...])` take what the agent read on the page, whatever the layout or
+  language. The agent reads, the tools calculate.
 - **Econoclast over MCP.** `open_case` gives your own Claude Code or Codex session the full standing orders, one case per
   paper, and the app shows each case live.
 
 ### Changed
+- An honest mistake leaves the seal questioned at most, never broken.
+- Near-certainty is printed as 99.7% or >99.9%, never as 100%.
+- One `parry` call can clear several blades.
 - Duplicate rows are flagged only when there are more than chance gives on a short form.
 - The checks that refused, demoted or blanked findings are gone. A quote or artifact that cannot be found lowers a
   wound's weight; the agent's judgment goes into the report either way.
@@ -53,6 +65,13 @@ All notable changes to Econoclast are documented here. Format follows
 - New standard audits request GPT-6.3-Astra Max with web research and downloads enabled.
   Select `--no-research` for a supplied-materials review or `batch --screen` for local checks
   without a model. Existing queues retain their settings.
+
+### Fixed
+- `audit_code` works on folders under guarded permissions. It failed in every call before.
+- `match_source` compares rows with missing values; `mille_viae` accepts the paper's own specification as the reference;
+  a tool that fails says why.
+- Tables with standard errors on a separate row no longer raise false alarms, and dates, clock times, ids and
+  single-precision numbers no longer look like tampering.
 
 ## [2.1.0] - 2026-10-03 · Resume
 

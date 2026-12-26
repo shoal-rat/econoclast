@@ -60,6 +60,8 @@ The agent starts by planning the fraud: copy some respondents and blur them with
 
 To measure that part, we planted seven such tricks in 100 synthetic datasets each. Every trick was caught at least 97 times out of 100. Of 100 honest surveys none was flagged, and of 100 country samples drawn at random, one. Run the trials yourself with `python tools/dev/forgery_trials.py`.
 
+**It opens the files your field uses:** Stata, EViews, SPSS, SAS, R, Excel and CSV, with the code beside them in Stata, EViews, SPSS, SAS, R or Python. You do not need a licence for any of them.
+
 It also searches online for numbers, sentences and columns taken from someone else's work, checks that the references exist, and compares earlier versions of the paper for results that quietly disappeared.
 
 ## No public data? That is the normal case
@@ -119,13 +121,13 @@ codex mcp add econoclast -- econoclast arsenal
 
 Then say: "Use econoclast to check whether this paper is faked: *link*." You get the same tools, the same orders and the same PDF, and the app shows the hunt live.
 
-On Apple silicon with macOS 14+ there is also a [DMG](https://github.com/shoal-rat/econoclast/releases). Take the newest pre-release: the stable 2.1.0 predates the ruling and the PDF report. The app is not notarized, so the first launch needs right-click, then Open. [More on builds](docs/releases.md)
+On Apple silicon with macOS 14+ there is also a [DMG](https://github.com/shoal-rat/econoclast/releases). Take the latest release. The app is not notarized, so the first launch needs right-click, then Open. [More on builds](docs/releases.md)
 
 ### What it costs
 
 On the previous release, eight finished hunts with Claude Code used about $2 to $10 of tokens each at API prices, and most took 10 to 16 minutes. A subscription covers that within its limits. If you hit a limit mid-hunt, resume later and it picks up where it stopped.
 
-With Codex, hunts default to `gpt-6.3-astra` at maximum effort. If you have both agents, choose with `--backend claude` or `--backend codex`.
+With Codex, hunts default to `gpt-6.3-astra` at maximum effort and take longer: half an hour is typical, and the longest of our blind tests took 53 minutes. If you have both agents, choose with `--backend claude` or `--backend codex`.
 
 **To find out where to spend, screen a whole folder first.** This checks the printed numbers on your machine and uses no tokens at all:
 
