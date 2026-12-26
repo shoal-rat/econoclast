@@ -172,7 +172,7 @@ function caseCard(c) {
   return `<button type="button" class="case-card" data-id="${escapeHtml(c.id)}" ${pending ? "disabled" : ""}>
     <span class="seal ${run ? "run" : fail ? "fail" : ""}">${seal}</span>
     <span class="case-details"><span class="tt">${escapeHtml(c.title || c.paper_input || c.id)}</span>
-    <span class="st">${escapeHtml(t(c.status || "new"))}${c.status === "done" ? " · " + (rulingText(c.ruling) || band?.latin || label) : ""}</span></span></button>`;
+    <span class="st">${escapeHtml(t(c.status || "new"))}${c.status === "done" ? " · " + (escapeHtml(rulingText(c.ruling)) || band?.latin || label) : ""}</span></span></button>`;
 }
 
 // ------------------------------------------------------------- the offer

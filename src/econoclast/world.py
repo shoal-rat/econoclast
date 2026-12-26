@@ -90,7 +90,7 @@ BLADES: tuple[Blade, ...] = (
           "specification_search"),
     Blade("canistrum", "Canistrum", "The Fruit Basket", "果篮之刃",
           "Cherry-picking: convenient samples, windows, subgroups, outcomes, dropped data.",
-          "挑樱桃：恰到好处的样本、时间窗、子群体、结果变量，以及被丢掉的数据。",
+          "挑着用：恰到好处的样本、时间窗、子群体、结果变量，以及被丢掉的数据。",
           "cherry_picking"),
     Blade("persona", "Persona", "The Mask", "面具之刃",
           "Identification: is the causal face real, or a mask over correlation?",
@@ -98,7 +98,7 @@ BLADES: tuple[Blade, ...] = (
           "identification"),
     Blade("inversio", "Inversio", "The Inversion", "倒置之刃",
           "Reverse causality: the outcome driving the cause, simultaneity, timing that runs backwards.",
-          "倒因为果：结果反过来驱动原因、互为因果、时间顺序对不上。",
+          "因果倒置：结果反过来驱动原因、互为因果、时间顺序对不上。",
           "reverse_causality"),
     Blade("theoria", "Theoria", "The Theory", "理论之刃",
           "Theory misused: a model whose assumptions fail here, or that predicts something else.",
@@ -285,6 +285,13 @@ RULING_KEYS = tuple(r.key for r in RULINGS)
 FRAUD_KEYS = tuple(k.key for k in FRAUD_KINDS)
 STATION_KEYS = tuple(s.key for s in STATIONS)
 BLADE_KEYS = tuple(b.key for b in BLADES)
+
+
+def percent(p: float) -> str:
+    """A probability in words a reader can trust: 0.997 is not 100%, and 0.003 is not 0%."""
+    if p in (0, 1) or 0.01 <= p <= 0.99:
+        return f"{p:.0%}"
+    return ">99.9%" if p > 0.9995 else "<0.1%" if p < 0.0005 else f"{p:.1%}"
 
 
 def station(key: str) -> Station | None:

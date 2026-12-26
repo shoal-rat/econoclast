@@ -2,7 +2,7 @@
 
 import { api, isNative } from "./bridge.js";
 import { Director, escapeHtml } from "./director.js";
-import { screenName, attemptLabel, bandFor, bandText, blurb, bladeName, getLang, getWorld, regionLabel, stationName, t } from "./i18n.js";
+import { screenName, attemptLabel, bandFor, bandText, blurb, bladeName, getLang, getWorld, percent, regionLabel, stationName, t } from "./i18n.js";
 
 const getLangText = (x) => (getLang() === "zh" ? x.zh : x.en);
 
@@ -18,7 +18,7 @@ export function scoreView(f = {}, audit = {}) {
 // "Fabricated · 85%": the Sicarius's answer to whether the paper is faked.
 export function rulingText(r) {
   if (!r?.call) return "";
-  return getLangText(r) + (Number.isFinite(r.confidence) ? ` · ${Math.round(r.confidence * 100)}%` : "");
+  return getLangText(r) + (Number.isFinite(r.confidence) ? ` · ${percent(r.confidence)}` : "");
 }
 
 const PROVEN = ["fabrication", "alteration", "omission", "copying", "manipulation"];

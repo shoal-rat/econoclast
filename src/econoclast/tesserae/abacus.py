@@ -47,6 +47,28 @@ def _p_from_stat(c: StatClaim) -> float | None:
     return None
 
 
+def from_cells(cells: list[dict]) -> tuple[list[StatClaim], list[dict]]:
+    """Statistics as the reader copied them from the page, and the t and p each one implies."""
+    claims, computed = [], []
+    for cell in cells:
+        def number(key: str, cell: dict = cell) -> float | None:
+            v = cell.get(key)
+            return None if v in (None, "") else float(str(v).replace("−", "-").replace(",", "").strip("()*% "))
+
+        stars = cell.get("stars") or 0
+        kind = str(cell.get("test") or "").lower().replace("χ2", "chi2").replace("χ²", "chi2")
+        c = StatClaim(raw=str(cell)[:200], section=str(cell.get("where") or ""), source="reader", coef=number("coef"), se=number("se"),
+                      stars=stars.count("*") if isinstance(stars, str) else int(stars), test_type=kind, stat_value=number("stat"),
+                      df1=number("df1"), df2=number("df2"), p_value=number("p"), p_comparator=str(cell.get("p_is") or "="))
+        if c.stat_value is not None:
+            c.meta.update(direct_pair=True, exact_stat=True, stat_digits=len(str(cell["stat"]).partition(".")[2]))
+        t = c.coef / c.se if c.coef is not None and c.se else None
+        p = _norm_p(t) if t is not None else _p_from_stat(c)
+        computed.append({"where": c.section, "t": t if t is None else round(t, 3), "p": p if p is None else float(f"{p:.3g}")})
+        claims.append(c)
+    return claims, computed
+
+
 def check(claims: list[StatClaim]) -> list[dict]:
     flags: list[dict] = []
     for c in claims:

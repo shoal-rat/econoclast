@@ -16,7 +16,7 @@ from xml.sax.saxutils import escape
 
 from econoclast import __version__
 from econoclast.case.presentation import _label
-from econoclast.world import SCREENS, blade
+from econoclast.world import SCREENS, blade, percent
 
 _RED, _BLUE, _GREY = "#8e2a2b", "#1f3a7a", "#6b6459"
 _SEVERITY = {"critical": ("critical", "致命"), "high": ("serious", "严重"), "medium": ("moderate", "中等"),
@@ -74,7 +74,7 @@ _METHODS = {
              "在数据里逐一寻找造假者会用的手法：整段复制、复制后加噪声、把行挪到另一组、手工改写总分、由另一列推出的列、随机数生成的数据、"
              "编号缺口、异常的数字分布，以及 Excel 文件在字体和计算顺序里留下的记录。对可疑的行，分别在保留和剔除时重新估计效应。",
              ("simonsohn", "duplicates", "neighbours", "digits", "benford")),
-    "match": ("Borrowed work", "抄袭比对",
+    "match": ("Comparison with a source", "来源比对",
               "The paper or its data were compared with another source: shared runs of numbers, identical estimates, copied "
               "passages, columns in the same order with noise added, distributions closer than two samples can be.",
               "把论文或数据与其他来源比对：成串相同的数字、相同的估计值、照抄的段落、顺序相同但加了噪声的列，以及相似得超出抽样误差的分布。", ()),
@@ -100,6 +100,12 @@ def _screens(tests: list[str], zh: bool) -> str:
     return ("、" if zh else ", ").join(name + (f" × {n}" if n > 1 else "") for name, n in names.items())
 
 
+def _status(word: str, zh: bool) -> str:
+    known = {"compatible": ("possible as printed", "数值可以成立"), "incompatible": ("impossible as printed", "数值不可能成立"),
+             "rendered": ("looked at", "已查看原图"), "insufficient_detail": ("not enough detail to test", "信息不足，无法检验")}
+    return known[word][zh] if word in known else word.replace("_", " ")
+
+
 def _checks(events: list[dict], zh: bool) -> list[tuple[str, str, str]]:
     """(method, material, result) for every check that was run; a repeated check keeps its last result."""
     def say(en: str, cn: str) -> str:
@@ -118,7 +124,7 @@ def _checks(events: list[dict], zh: bool) -> list[tuple[str, str, str]]:
             result = say(f"{e['n_checked']} statistics, {e['n_flags']} impossible", f"{e['n_checked']} 项统计，{e['n_flags']} 处不可能成立")
         elif about == "match":
             what = e.get("source", "")
-            result = say(f"{e['hits']} matches", f"{e['hits']} 处雷同") if e.get("hits") else say("nothing shared", "没有雷同")
+            result = say(f"{e['hits']} passages or columns alike", f"{e['hits']} 处相同") if e.get("hits") else say("nothing shared", "没有相同之处")
         elif about == "selection":
             what = say(f"{e['used']} of {e['available']} units used", f"可用 {e['available']} 个，论文用了 {e['used']} 个")
             share = e.get("share")
@@ -136,10 +142,15 @@ def _checks(events: list[dict], zh: bool) -> list[tuple[str, str, str]]:
         elif about == "references":
             what = say(f"{e['n']} works", f"{e['n']} 条文献")
             result = say(f"{e['unresolved']} not found", f"{e['unresolved']} 条查不到")
+            if not e["n"]:
+                what, result = say("the reference list", "参考文献"), say("no entries recognised, not checked", "未能识别条目，没有核查")
         elif about == "razor":
-            result = str(e.get("verdict", ""))
+            result = {"keep": say("the richer model earns its place", "多加的变量站得住"), "shave": say("the plain model does as well", "简单模型同样好"),
+                      "marginal": say("too close to call", "难分高下")}.get(e.get("verdict"), str(e.get("verdict", "")))
         elif about == "diagnostic":
-            what, result = str(e.get("locator", "")), str(e.get("status", "")).replace("_", " ")
+            what, result = str(e.get("locator", "")), _status(str(e.get("status", "")), zh)
+        if what.startswith("/"):
+            what = what.rsplit("/", 1)[-1]  # a reader needs the file's name, not somebody's disk
         if kind in _METHODS and result:
             rows.pop((kind, what), None)
             rows[(kind, what)] = (kind, what, result)
@@ -313,7 +324,7 @@ def write_pdf(d: dict, events: list[dict], path: Path, root: Path | None = None)
     odds = ruling.get("odds") or []
     name = str(d.get("title") or d.get("paper_input") or d["id"]).strip()
     call = ruling.get("zh" if zh else "en", "")
-    sure = f"{ruling['confidence']:.0%}" if ruling.get("confidence") is not None else ""
+    sure = percent(ruling['confidence']) if ruling.get("confidence") is not None else ""
 
     # numbered references: the audited paper first, then the investigator's sources, then the methods in use
     origin = str(d.get("paper_input") or "")
@@ -344,7 +355,7 @@ def write_pdf(d: dict, events: list[dict], path: Path, root: Path | None = None)
     else:
         lines.append(verdict.get("headline") or "")
     if odds:
-        each = [f"{o['zh'] if zh else o['en'].lower()} {o['p']:.0%}" for o in odds]
+        each = [f"{o['zh'] if zh else o['en'].lower()} {percent(o['p'])}" for o in odds]
         lines.append(say("The probability of each explanation: " + ", ".join(each) + ".", "各种情形的概率：" + "，".join(each) + "。"))
     deep = sum(w["severity"] in ("critical", "high") for w in wounds)
     lines.append(say(f"Checks run: {len(checks)}. Findings: {len(wounds)}, of which serious or worse: {deep}.",
@@ -396,8 +407,10 @@ def write_pdf(d: dict, events: list[dict], path: Path, root: Path | None = None)
         add(ruling.get("case"))
         if odds:
             table([say("Explanation", "情形"), say("Probability", "概率"), "", say("Why", "理由")],
-                  [[o["zh"] if zh else o["en"], f"{o['p']:.0%}", Bar(o["p"], _BLUE if o["kind"] == "error" else _RED), o.get("why") or "—"]
-                   for o in odds], [.2, .14, .18, .48], say("Probability of each explanation, and why.", "每种情形的概率和理由。"))
+                  [[o["zh"] if zh else o["en"], percent(o['p']), Bar(o["p"], _BLUE if o["kind"] == "error" else _RED), o.get("why") or "—"]
+                   for o in odds], [.2, .14, .18, .48], say("Probability of each explanation, and why. They can coexist, so they need not add up to one. The last row is the "
+                  "chance that whatever is wrong with the paper was not intended.", "每种情形的概率和理由。几种情形可以并存，合计不必等于一。"
+                  "最后一行指的是：论文若有问题，问题并非有意造成的概率。"))
         add(verdict.get("headline"))
         add(verdict.get("assessment"))
         f = d.get("fragility") or {}
@@ -413,7 +426,7 @@ def write_pdf(d: dict, events: list[dict], path: Path, root: Path | None = None)
         table([say("No.", "编号"), say("Finding", "发现"), say("Kind", "性质"), say("Severity", "程度"), say("Confidence", "把握")],
               [[f"F{i}", w["title"], _label(w.get("conduct") or (w["data"].get("inquiry") or {}).get("decision") or "", zh)
                 if w.get("conduct") or (w["data"].get("inquiry") or {}).get("decision") == "error" else say(*_blade(w["blade"])),
-                _SEVERITY.get(w["severity"], (w["severity"],) * 2)[zh], f"{w['effective_confidence']:.0%}"] for i, w in enumerate(wounds, 1)],
+                _SEVERITY.get(w["severity"], (w["severity"],) * 2)[zh], percent(w['effective_confidence'])] for i, w in enumerate(wounds, 1)],
               [.08, .47, .2, .12, .13], say("Summary of findings, most serious first.", "发现汇总，按严重程度排列。"))
     for i, w in enumerate(wounds, 1):
         data = w["data"]
@@ -443,7 +456,7 @@ def write_pdf(d: dict, events: list[dict], path: Path, root: Path | None = None)
             from econoclast.world import FRAUD_KINDS
 
             add(f"**{say('Probabilities', '概率')}**{say('. ', '：')}" + say(", ", "，").join(
-                f"{k.zh if zh else k.en.lower()} {a['odds'][k.key]:.0%}" for k in FRAUD_KINDS if k.key in a["odds"]))
+                f"{k.zh if zh else k.en.lower()} {percent(a['odds'][k.key])}" for k in FRAUD_KINDS if k.key in a["odds"]))
         if w.get("remedy"):
             add(f"**{say('What would settle it', '如何澄清')}**{say('. ', '：')}{w['remedy']}")
 
@@ -468,12 +481,12 @@ def write_pdf(d: dict, events: list[dict], path: Path, root: Path | None = None)
               [.36, .16, .16, .16, .16], say("The headline with the omitted units put back.", "补回被漏掉的样本后的核心结果。"))
     if curve:
         share = curve.get("share_significant_expected_sign")
+        low, high, middle = (f"{v:.4g}" if isinstance(v := curve.get(k), (int, float)) else str(v) for k in ("min_coef", "max_coef", "median_coef"))
         if share is not None:
             add(say(f"Across {curve.get('n_specs_run', 0)} specifications the headline is significant in the claimed direction in "
-                    f"{share:.0%}; the coefficient runs from {curve.get('min_coef')} to {curve.get('max_coef')} (median "
-                    f"{curve.get('median_coef')}).",
-                    f"在 {curve.get('n_specs_run', 0)} 种设定中，核心结果有 {share:.0%} 与论文同向且显著；系数介于 {curve.get('min_coef')} 与 "
-                    f"{curve.get('max_coef')} 之间，中位数为 {curve.get('median_coef')}。"))
+                    f"{percent(share)}; the coefficient runs from {low} to {high} (median {middle}).",
+                    f"在 {curve.get('n_specs_run', 0)} 种设定中，核心结果有 {percent(share)} 与论文同向且显著；系数介于 {low} 与 {high} "
+                    f"之间，中位数为 {middle}。"))
         png = root / "out" / "spec_curve.png" if root else None
         if png and png.is_file() and ((d.get("viae") or {}).get("plot_record") or audit.get("protocol") != "adaptive_v1"):
             image = Image(str(png))

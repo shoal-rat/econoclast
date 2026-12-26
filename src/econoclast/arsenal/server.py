@@ -123,10 +123,13 @@ def build_server(case_dir: str):  # noqa: ANN201
         return arsenal.verify_quote(quote)
 
     @mcp.tool()
-    async def abacus() -> dict:
-        """Arithmetic check of the extracted statistics: stars that coef/se cannot support, p-values that
-        disagree with their test statistic, impossible values."""
-        return await ask(arsenal.abacus)
+    async def abacus(cells: list[dict[str, Any]] | None = None) -> dict:
+        """Arithmetic on reported statistics: stars that coef/se cannot support, p-values that disagree with their test
+        statistic, impossible values. Read the tables yourself and pass what they say:
+        cells=[{"where": "Table 2 (3)", "coef": -0.018, "se": 0.005, "stars": 3}, {"where": "p. 7", "test": "F", "df1": 2,
+        "df2": 97, "stat": 4.5, "p": 0.013}]; "p_is" is "=", "<" or ">". You get t and p for each. Without cells the program
+        reads the page by itself, a first look that unusual layouts can fool."""
+        return await ask(arsenal.abacus, cells)
 
     # ------------------------------------------------------------ forum
     @mcp.tool()
@@ -184,7 +187,8 @@ def build_server(case_dir: str):  # noqa: ANN201
         """Was it taken from somewhere else? Compare this paper with another paper (PDF, TeX, HTML, text): shared runs of
         numbers, identical estimates, copied passages. Or compare the authors' dataset with another dataset: pasted
         columns, columns in the same order with noise added, distributions closer than two samples can be, shared
-        rows. Find the candidates on the web first, download them, then run this on each."""
+        rows, and rows of one that are rows of the other in disguise (same_people). Find the candidates on the web, download
+        them and run this on each; run it on the paper's own samples and waves against each other too."""
         return await ask(arsenal.match_source, path, other, other_label)
 
     @mcp.tool()
@@ -270,9 +274,10 @@ def build_server(case_dir: str):  # noqa: ANN201
         return await ask(arsenal.search_literature, query, limit)
 
     @mcp.tool()
-    async def check_references(limit: int = 30) -> dict:
-        """Resolve the paper's reference list against Crossref; returns the entries that do not resolve."""
-        return await ask(arsenal.check_references, limit)
+    async def check_references(limit: int = 30, references: list[str] | None = None) -> dict:
+        """Resolve the paper's reference list against Crossref; returns the entries that do not resolve. Pass references
+        (one string per entry) when the list is in another language or an unusual style."""
+        return await ask(arsenal.check_references, limit, references)
 
     # ---------------------------------------------------------- horreum
     @mcp.tool()
@@ -399,7 +404,8 @@ def build_server(case_dir: str):  # noqa: ANN201
 
     @mcp.tool()
     def parry(blade: str, note: str, quote: str = "") -> dict:
-        """The paper held on this blade: say what you checked."""
+        """The paper held on this blade: say what you checked. Several blades with nothing to cut can share one call:
+        blade="theoria, novacula, tuba"."""
         return arsenal.parry(blade, note, quote)
 
     # ------------------------------------------------------------- plea

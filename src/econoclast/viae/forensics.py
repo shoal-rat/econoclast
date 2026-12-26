@@ -40,7 +40,8 @@ def _agreeing(df, without: list) -> int:  # noqa: ANN001
 def duplicates(df, id_cols: list[str] | None = None) -> dict:  # noqa: ANN001
     """Exact copies, and rows identical to another on every column but one (copy-and-tweak)."""
     cols = [c for c in df.columns if c not in (id_cols or [])]
-    sub = df[cols]
+    blank = df[cols].isna().mean(axis=1) > 0.8  # people who were never reached all look alike
+    sub = df.loc[~blank, cols]
     exact_mask = sub.duplicated(keep=False)
     near_mask = exact_mask & False
     # A file that somebody copied has many exact twins and hardly any rows one answer apart. A short or coarse form has
@@ -67,7 +68,7 @@ def duplicates(df, id_cols: list[str] | None = None) -> dict:  # noqa: ANN001
     all_agree = math.exp(sum(map(math.log, alike)))
     chance = n * (n - 1) / 2 * all_agree
     chance_near = n * (n - 1) / 2 * sum(all_agree / a for a in alike) if len(alike) < 200 else 0.0
-    return {"rows": int(n), "exact_duplicate_rows": int(exact_mask.sum()), "near_duplicate_rows": int(near_mask.sum()),
+    return {"rows": int(n), "blank_rows_left_out": int(blank.sum()), "exact_duplicate_rows": int(exact_mask.sum()), "near_duplicate_rows": int(near_mask.sum()),
             "pairs_expected_by_chance": round(chance, 3), "near_pairs_expected_by_chance": round(chance_near, 3),
             "exact_pairs": exact, "pairs_one_answer_apart": one_off, "pairs_two_answers_apart": None if two_off is None else round(two_off)}
 

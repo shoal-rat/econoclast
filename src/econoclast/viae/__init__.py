@@ -20,6 +20,7 @@ from econoclast.viae.models import SpecConfig, SpecCurve, SpecResult
 from econoclast.viae.multiverse import run_multiverse
 from econoclast.viae.rdd import mccrary_density_test, rdd_estimate
 from econoclast.viae.staggered import bacon_diagnostic, sun_abraham
+from econoclast.world import percent
 
 log = get_logger("replication")
 
@@ -89,19 +90,19 @@ def viae_wounds(result: dict[str, Any], artifact: str = "") -> list[Wound]:
     if share is not None and share < 0.8 and promised:
         k = summ.get("n_specs_run", 0)
         detail = (f"Across {k} equally defensible specifications (controls, fixed effects, clustering, sample) the "
-                  f"coefficient is significant in the expected direction in {share:.0%}. It ranges from "
-                  f"{summ.get('min_coef')} to {summ.get('max_coef')}, median {summ.get('median_coef')}.")
+                  f"coefficient is significant in the expected direction in {percent(share)}. It ranges from "
+                  + " to ".join(f"{summ.get(c) or 0:.4g}" for c in ("min_coef", "max_coef")) + f", median {summ.get('median_coef') or 0:.4g}.")
         ts = [abs(r["coef"] / r["se"]) for r in curve.get("results", []) if r.get("se")]
         if ref and ref.get("se") and len(ts) >= 10:
             luck = sum(t >= abs(ref["coef"] / ref["se"]) - 1e-9 for t in ts) / len(ts)
             if luck <= 0.1:
-                detail += f" The published specification has a stronger t than all but {luck:.0%} of them: it was picked."
+                detail += f" The published specification has a stronger t than all but {percent(luck)} of them: it was picked."
         flip = sens.get("nearest_sign_flip")
         if flip:
             detail += f" The sign flips after {', '.join(flip.get('changes', []))}."
         findings.append(Wound(
             blade="mille_viae", evidence_kind="computation", artifacts=arts,
-            title=f"Headline result is significant in only {share:.0%} of {k} plausible specifications",
+            title=f"Headline result is significant in only {percent(share)} of {k} plausible specifications",
             severity="high" if share < 0.25 else "medium" if share < 0.5 else "low",
             confidence=0.9 if share < 0.5 else 0.8, detail=detail,
             remedy="Report the full specification curve, not a single hand-picked specification.", data=summ))

@@ -183,6 +183,8 @@ GUIDES = {
               "round, no clustering by village, school or interviewer. forensics_data, then intraclass correlations.\n"
               "- Copy real records and add noise: near-twins, whole numbers that turned fuzzy, noise that is the same size "
               "everywhere and clipped at the ends of the scale. forensics_data, match_source.\n"
+              "- Move a dataset abroad: dollars times an exchange rate, a new country in the title. The multiplication leaves "
+              "gaps between the numbers. Look at the raw values, find the factor, divide it out and see whose data that is.\n"
               "- Borrow another dataset under a new name: same order, same distribution, same odd values. match_source.\n"
               "- Move rows or swap labels between arms: broken sort order, the calculation chain, extreme values on the "
               "convenient side only. forensics_data with treatment and outcome.\n"

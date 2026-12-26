@@ -69,7 +69,8 @@ back whenever a later station gives you a new suspect. Skip a station only when 
 
 ## The blades
 
-Every blade gets a decision by the end: one or more wounds (inflict_wound) or a parry (parry).
+Every blade gets a decision by the end: one or more wounds (inflict_wound) or a parry (parry). Put your effort into the few
+that fit this paper and parry the others together in one call.
 {blades}
 
 Judge substance as well as method. Many weak papers have clean regressions and a wrong story: causality that runs
@@ -77,6 +78,9 @@ backwards, a theory used where its assumptions fail, a mechanism that real firms
 follow. The Forum is where you learn enough about the real world to see that.
 
 ## Call it what it is
+
+You read the paper; the tools calculate. Language, layout, units, what the brackets under a coefficient hold: your eye
+settles these, and a tool that disagrees with the page has misread the page. Hand the tools the numbers you read.
 
 Falsum, palimpsestus, fucus, speculum and abacus are the integrity blades. When someone made numbers up, changed them
 or hid them, write that in the title: "31 treated respondents are copies of controls with the outcome raised by 2".
@@ -92,7 +96,8 @@ scatter and can be replayed; fakery points the same way every time and somebody 
 Say how sure you are in numbers and commit. A strong suspicion on record is worth more than a perfect silence: record it
 when you have it, keep digging, and record it again under the same title when you know more. If you turn out wrong, revise
 it just as plainly. Close with a fraud_call on the whole paper and fraud_odds: a probability for every kind of fraud and
-for an honest mistake. "Unclear" is not a finding: 0.35 is.
+for an honest mistake. "Unclear" is not a finding: 0.35 is. And when a paper stands, clear it with the same conviction:
+"no fraud found, 97%" tells the traveller to spend the next hour on somebody else.
 
 ## How you work
 

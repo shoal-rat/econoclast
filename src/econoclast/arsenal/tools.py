@@ -23,6 +23,7 @@ from econoclast.case.models import Parry, Wound
 from econoclast.case.score import compute_fragility, read_odds, rule
 from econoclast.case.store import Case
 from econoclast.log import get_logger
+from econoclast.tesserae.sanitize import locate_quote
 from econoclast.world import BLADE_KEYS, FRAUD_KEYS, RULING_KEYS, STATION_KEYS, blade
 
 log = get_logger("arsenal")
@@ -68,6 +69,11 @@ class Arsenal:
         self.case.update_meta(station=station)
         local = os.environ.get("ECONOCLAST_CASE_MATERIALS") == "1" or bool(
             meta.get("case_materials_only") or (meta.get("astra_max") and not meta.get("research")))
+        given = {k for e in self.case.events()[:-1] if e["kind"] == "station" for k in e.get("focus") or []}
+        if focus.strip().lower().startswith("again"):
+            given = set()
+        checks = {k: (v if k not in given else "You have this one already. To read it again: focus=\"again " + k + "\".")
+                  for k, v in checks.items()}
         return {"station": station, "orders": station_orders(station, local), "checks": checks,
                 **({"topics": list(GUIDES)} if focus.strip() and not checks else {})}
 
@@ -183,9 +189,17 @@ class Arsenal:
             out["source"] = "paper/paper.txt"
         return out
 
-    def abacus(self) -> dict[str, Any]:
-        from econoclast.tesserae.abacus import check
+    def abacus(self, cells: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        from econoclast.tesserae.abacus import check, from_cells
         from econoclast.tesserae.identities import table_checks
+
+        if cells:  # the agent read the table; only the arithmetic is left
+            claims, computed = from_cells(cells)
+            flags = check(claims)
+            self._save("abacus_cells.json", {"cells": cells, "computed": computed, "flags": flags})
+            self.case.emit("intel", about="abacus", n_checked=len(cells), n_flags=len(flags))
+            return {"checked": len(cells), "computed": computed, "flags": flags, "artifact": "out/abacus_cells.json",
+                    "next": "A number that cannot exist is an abacus wound. Several bent the same way point to falsum."}
 
         paper = self.paper()
         if paper is None:
@@ -202,7 +216,8 @@ class Arsenal:
         self.case.emit("intel", about="abacus", n_checked=len(paper.claims), n_flags=len(flags))
         return {"checked": len(paper.claims), "table_checks": len(identities), "flags": flags[:40],
                 "artifact": "out/abacus.json",
-                "next": "Recompute each flagged cell from the printed table. A number that cannot exist is an abacus "
+                "next": "This is the program's own reading of the page, and layouts fool it. Read the tables yourself, then hand "
+                        "over the cells that matter: abacus(cells=[...]). A number that cannot exist is an abacus "
                         "wound. Several bent the same way point to falsum."}
 
     # ----------------------------------------------------- integrity (falsum, fucus, palimpsestus)
@@ -213,8 +228,12 @@ class Arsenal:
         if paper is None:
             return {"error": "read_paper first"}
         res = scan(paper.claims, paper.text)
-        body = paper.text.replace(paper.abstract, "") if paper.abstract else paper.text
-        res["abstract_numbers"] = abstract_numbers(paper.abstract or paper.text[:2500], body)
+        spot = locate_quote(paper.text, paper.abstract) if paper.abstract else {"found": False}
+        if spot["found"]:
+            res["abstract_numbers"] = abstract_numbers(paper.abstract, paper.text[:spot["start_char"]] + paper.text[spot["end_char"]:])
+        else:
+            res["abstract_numbers"] = {"ran": False, "reason": "no abstract recognised: check its numbers against the tables yourself",
+                                       "not_in_body": []}
         self._save("forensics_paper.json", res)
         self.case.emit("intel", about="forensics", scope="paper", n_flags=len(res["flags"]),
                        tests=[f["test"] for f in res["flags"]],
@@ -292,8 +311,8 @@ class Arsenal:
         res = {"path": self._rel(a), "other": label, **res, "artifact": f"out/match_{n:02d}.json"}
         self._save(f"match_{n:02d}.json", res)
         self.case.emit("intel", about="match", source=label, hits=res["hits"], what=res["kind"])
-        res["next"] = ("Read the matches side by side. Same authors or a cited source can explain them; a source the paper "
-                       "never names cannot. That is falsum with act_status copying." if res["hits"] else
+        res["next"] = ("Read the matches side by side. Same authors or a cited source can explain them, and waves of one panel ought "
+                       "to match; a source the paper never names cannot. That is falsum with act_status copying." if res["hits"] else
                        "Nothing shared with this one. Search the paper's rarest numbers and phrases for the next candidate.")
         return res
 
@@ -376,14 +395,18 @@ class Arsenal:
                              "venue": r.venue, "doi": r.doi, "url": r.url, "citations": r.citations,
                              "abstract": r.abstract[:700]} for r in refs]}
 
-    def check_references(self, limit: int = 30) -> dict[str, Any]:
+    def check_references(self, limit: int = 30, references: list[str] | None = None) -> dict[str, Any]:
         from econoclast.tesserae.references import extract_references, verify_references
 
         paper = self.paper()
         if paper is None:
             return {"error": "read_paper first"}
-        refs = paper.references or extract_references(paper)
+        refs = [str(r) for r in references or []] or paper.references or extract_references(paper)
         checks = verify_references(refs, max_refs=max(1, min(limit, 60)))
+        if not refs:
+            self.case.emit("intel", about="references", n=0, unresolved=0)
+            return {"checked": 0, "unresolved": [], "next": "No entries were recognised in this paper's reference list, so nothing was "
+                    "checked. Read the list in paper/paper.txt and pass it in: check_references(references=[...])."}
         bad = [c for c in checks if not c.resolved]
         self.case.emit("intel", about="references", n=len(checks), unresolved=len(bad))
         return {"checked": len(checks),
@@ -586,8 +609,11 @@ class Arsenal:
                "script_run_observed": ran,
                "missing": missing}
         self.case.emit("speculum", **rec)
+        if empty := [f["path"] for f in manifest if f.get("bytes") == 0]:
+            rec["warning"] = f"Empty file(s), so this proves nothing yet: {', '.join(empty)}"
         rec["next"] = ("The paper's own data does not give the paper's number. Find the row, filter or edit that does, "
-                       "then record speculum, or falsum when the data was changed." if verdict == "mismatch" else
+                       "then record speculum, or falsum when the data was changed. If the text or another table prints your number, "
+                       "or two digits changed places, it is a misprint: abacus, low, decision error." if verdict == "mismatch" else
                        "It reproduces. Now ask whether the data itself is real: forensics_data, then mille_viae.")
         return rec
 
@@ -615,7 +641,7 @@ class Arsenal:
         out_dir = self.case.path("out")
         (out_dir / "viae.json").write_text(json.dumps(result, default=str, indent=1), encoding="utf-8")
         curve = SpecCurve.from_dict(result["spec_curve"])
-        png = plot_spec_curve(curve, str(out_dir / "spec_curve.png"))
+        png = plot_spec_curve(curve, str(out_dir / "spec_curve.png"), zh=self.case.meta().get("lang") == "zh")
         wounds = viae_wounds(result, artifact="out/viae.json")
         manifest = [dataset, artifact_ref(self.case.root, "out/viae.json")]
         for w in wounds:
@@ -635,13 +661,18 @@ class Arsenal:
         return {"ok": True, "summary": summary, "design_checks": _brief_design(design),
                 "plot": self._rel(Path(png)) if png else None,
                 "wounds_recorded": [w.title for w in wounds],
-                "next": "Compare the paper's road with its neighbours. When only that road works, the authors picked it."}
+                "next": "Compare the paper's road with its neighbours. When only that road works, the authors picked it."
+                        + (" The wound above is yours to judge: when the paper itself admits this, record it again under the same "
+                           "title with a lower severity." if wounds else "")}
 
     def _evidence(self, paths: list[str] | None) -> tuple[list[dict], list[str]]:
         """The files that exist, with their sizes, and the names of those that do not."""
         found, missing = [], []
         for path in paths or []:
             try:
+                if (folder := self._resolve(path)).is_dir():
+                    found.append({"path": self._rel(folder), "bytes": sum(f.stat().st_size for f in folder.rglob("*") if f.is_file())})
+                    continue
                 found.append(artifact_ref(self.case.root, path))
             except (ValueError, OSError):
                 missing.append(str(path))
@@ -700,11 +731,12 @@ class Arsenal:
         self.case.emit("wound", wound=w.to_dict(), blade_latin=b.latin if b else w.blade)
 
     def parry(self, blade_key: str, note: str, quote: str = "") -> dict[str, Any]:
-        if blade_key not in BLADE_KEYS:
-            return {"error": f"unknown blade {blade_key!r}; use one of {', '.join(BLADE_KEYS)}"}
-        p = Parry(blade=blade_key, note=note[:600], quote=quote[:400])
-        self.case.emit("parry", parry=p.to_dict())
-        return {"recorded": True}
+        blades = [b for b in re.split(r"[\s,;，、；|]+", blade_key.strip()) if b]
+        if strange := [b for b in blades if b not in BLADE_KEYS]:
+            return {"error": f"unknown blade {', '.join(strange)}; use {', '.join(BLADE_KEYS)}"}
+        for b in blades:
+            self.case.emit("parry", parry=Parry(blade=b, note=note[:600], quote=quote[:400]).to_dict())
+        return {"recorded": blades}
 
     # ------------------------------------------------------------- plea
     def plea_open(self, what: str, why: str, accept: str = "file", where: str = "") -> str:
@@ -802,11 +834,14 @@ def _closest(text: str, quote: str, window: int = 220) -> str:
     import re
 
     words = [w for w in re.findall(r"[a-z0-9]{4,}", quote.lower())][:12]
+    if len(words) < 3 and re.search(r"[一-鿿]", quote):  # Chinese has no spaces: go by runs of characters
+        flat = re.sub(r"[^\w]", "", quote)
+        words = [flat[i:i + 4].lower() for i in range(0, max(1, len(flat) - 3), 4)][:12]
     if not words:
         return ""
     low = text.lower()
     best, best_hits = 0, -1
-    for m in re.finditer(re.escape(words[0]), low):
+    for m in re.finditer("|".join(map(re.escape, words[:4])), low):
         seg = low[max(0, m.start() - 40): m.start() + window]
         hits = sum(1 for w in words if w in seg)
         if hits > best_hits:

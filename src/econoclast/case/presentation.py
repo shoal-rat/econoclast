@@ -10,7 +10,7 @@ _LABELS = {
     "credible_concern": ("Credible concern", "可信疑点"),
     "reasonable_dispute": ("Reasonable dispute", "合理争议"),
     "insufficient_evidence": ("Open question", "待查"),
-    "error": ("Random or inadvertent error", "随机误差或无意错误"),
+    "error": ("Honest mistake", "无意错误"),
     "selection": ("Method choice or selective reporting", "方法选择或选择性报告"),
     "manipulation": ("Deliberate manipulation", "刻意造假"),
     "suspected_manipulation": ("Suspected manipulation", "疑似刻意造假"),

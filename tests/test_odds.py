@@ -108,3 +108,10 @@ def test_unidentified_without_calibration(data):
 def test_rejects_bad_calibration_and_duplicate_evidence(bad):
     with pytest.raises(ValueError):
         estimate({**_example(), **bad})
+
+
+def test_near_certainty_is_not_printed_as_certainty():
+    from econoclast.world import percent
+
+    assert [percent(p) for p in (0, .0002, .004, .01, .5, .99, .997, .9998, 1)] == [
+        "0%", "<0.1%", "0.4%", "1%", "50%", "99%", "99.7%", ">99.9%", "100%"]

@@ -497,8 +497,8 @@ def vanished_rounding(df, id_cols: list[str] | None = None) -> list[dict]:  # no
 
     out, seen = [], set()
     for a, b, x, y, _ in _linked_pairs(df, id_cols, 200):
-        if (x != np.round(x)).any() or (y != np.round(y)).any():
-            continue
+        if (x != np.round(x)).any() or (y != np.round(y)).any() or np.corrcoef(x, y)[0, 1] < 0.6:
+            continue  # a house price and an income are not two readings of one thing
         for unit in (1000, 100, 10):
             if min(np.median(np.abs(x)), np.median(np.abs(y))) < 20 * unit or len(x) < 20 * unit / 10:
                 continue
