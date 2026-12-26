@@ -15,7 +15,8 @@ const ARSENAL_GLYPH = { fetch_paper: "navis", read_paper: "scroll", mark_target:
   fetch_dataset: "amphora", public_series: "amphora", inspect_dataset: "amphora", fabrica_build: "sica",
   fabrica_run: "sica", reproduce: "libra", mille_viae: "libra", plea: "scroll", pronounce_verdict: "libra",
   field_notes: "res2/map", novacula: "res2/weights", forensics_paper: "res2/weights", forensics_data: "res2/weights",
-  compare_versions: "res2/map", audit_code: "codex" };
+  compare_versions: "res2/map", audit_code: "codex", table_forensics: "res2/weights", match_source: "res2/map",
+  audit_selection: "res2/weights" };
 const FORENSIC_BLADES = ["abacus", "falsum", "fucus", "palimpsestus"];
 
 // Where things stand on each wall (1600x900 stage coordinates; y is the feet line).
@@ -371,6 +372,15 @@ export class Director {
     } else if (ev.about === "razor" && !instant) {
       const sic = this.sic();
       this.st.float(sic.x + 120, sic.y - 450, `NOVACULA · ${ev.verdict}`, ev.verdict === "shave" ? "red" : "green");
+    } else if (ev.about === "match" && !instant) {
+      const sic = this.sic();
+      this.st.float(sic.x + 120, sic.y - 450, `FALSUM · ${ev.hits ? `${ev.hits} ${t("match_hits")}` : t("match_none")}`, ev.hits ? "red" : "green");
+      this.st.pose("sic", "read");
+    } else if (ev.about === "selection" && !instant) {
+      const sic = this.sic();
+      this.st.float(sic.x + 120, sic.y - 450, `CANISTRUM · ${ev.used}/${ev.available} · ${ev.suspect ? t("selection_picked") : t("selection_fair")}`,
+        ev.suspect ? "red" : "green");
+      this.st.pose("sic", "read");
     } else if (["forensics", "versions", "code"].includes(ev.about) && !instant) {
       const sic = this.sic();
       const txt = ev.about === "forensics" ? `FALSUM · ${ev.n_flags} ${t("flags")}`
@@ -697,7 +707,7 @@ export class Director {
   async verdictEv(ev, instant) {
     const v = ev.verdict;
     this.verdict = v;
-    const f = v.fragility;
+    const f = { ...v.fragility, ruling: v.ruling };
     this.score = f.score;
     this.ui.hud(this.wounds, this.parries, this.score);
     if (this.station !== "curia") await this.enter("curia", "", instant);
@@ -764,16 +774,16 @@ export class Director {
   }
 }
 
+// the same score as case/score.py: the deepest wound counts in full, each further one x0.7, then saturated;
+// a deep integrity wound never leaves the decree merely grazed, and a deep act of fraud brings it down
 export function fragility(wounds) {
-  let raw = 0;
-  let integrity = false;
-  for (const w of wounds) {
-    const c = w.effective_confidence ?? w.confidence ?? 0.6;
-    raw += sevWeight(w.severity) * c;
-    if (["abacus", "speculum"].includes(w.blade) && ["high", "critical"].includes(w.severity) && c >= 0.6) integrity = true;
-  }
+  const weight = (w) => sevWeight(w.severity) * (w.effective_confidence ?? w.confidence ?? 0.6);
+  const weights = wounds.map(weight).sort((a, b) => b - a);
+  const raw = weights.reduce((sum, v, i) => sum + v * 0.7 ** i, 0);
   let s = Math.round(1000 * (1 - Math.exp(-raw / 12))) / 10;
-  if (integrity) s = Math.max(s, 45);
+  const deep = wounds.filter((w) => ["high", "critical"].includes(w.severity) && (w.effective_confidence ?? w.confidence ?? 0) >= 0.6);
+  if (deep.some((w) => ["abacus", "speculum", "falsum", "palimpsestus"].includes(w.blade) || w.conduct)) s = Math.max(s, 45);
+  if (deep.some((w) => ["fabrication", "alteration", "copying", "manipulation"].includes(w.conduct))) s = Math.max(s, 80);
   return s;
 }
 function truncate(s, n) { s = String(s || ""); return s.length > n ? s.slice(0, n - 1) + "…" : s; }

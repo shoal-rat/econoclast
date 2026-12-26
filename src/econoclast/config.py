@@ -55,7 +55,7 @@ class Settings:
     permissions: str = "full"
     browser_mcp: bool = True  # attach the Playwright MCP so blocked downloads can be browsed
     extra_mcp: dict[str, Any] = field(default_factory=dict)  # more MCP servers for the agent
-    subagents: bool = True  # request read-only native reviewers where supported
+    subagents: bool = True  # let the agent send conspirators to work in parallel
     time_limit_min: int = 90
     pack_after: bool = True  # pack data, downloads and big outputs into the case vault when a hunt ends
     auto_resume: int = 3  # resume on its own after this many dropped connections / overloaded services
@@ -70,7 +70,7 @@ class Settings:
     contact_email: str | None = None
     literature: LiteratureConfig = field(default_factory=LiteratureConfig)
     raw: dict[str, Any] = field(default_factory=dict)
-    case_materials_only: bool = False  # Codex case workspace, with optional batch research
+    case_materials_only: bool = False  # Codex sees the case files only: no web, no browser
     codex_reasoning_effort: str = ""  # optional, only passed to Codex
 
     @classmethod
@@ -124,14 +124,19 @@ class Settings:
         return s
 
     # ----------------------------------------------------------- agents
-    def astra_max(self) -> Settings:
-        """Max profile for research and supplied-file reviews."""
+    def astra_max(self, research: bool = True) -> Settings:
+        """GPT-6.3-Astra at full effort. A research hunt has the web, the browser, the shell and every tool;
+        Codex's own sandbox keeps its writes inside the case unless the config asks for ``permissions: full``.
+        Without research the agent sees the supplied files and nothing else."""
         binary = self.codex_binary
         if binary == "codex" and _CODEX_FALLBACKS and os.access(_CODEX_FALLBACKS[0], os.X_OK):
             binary = _CODEX_FALLBACKS[0]
-        return replace(self, backend="codex", model="gpt-6.3-astra", codex_reasoning_effort="max",
-                       codex_binary=binary, case_materials_only=True, permissions="guarded",
-                       browser_mcp=False, extra_mcp={}, backend_args=[])
+        profile = replace(self, backend="codex", model="gpt-6.3-astra", codex_reasoning_effort="max",
+                          codex_binary=binary, backend_args=[])
+        if self.case_materials_only or not research:
+            return replace(profile, case_materials_only=True, permissions="guarded", browser_mcp=False, extra_mcp={})
+        asked = os.getenv("ECONOCLAST_PERMISSIONS") or self.raw.get("permissions")
+        return replace(profile, permissions="full" if asked == "full" else "guarded")
 
     def claude_path(self) -> str | None:
         return _find(self.claude_binary, _CLAUDE_FALLBACKS)
@@ -139,10 +144,17 @@ class Settings:
     def codex_path(self) -> str | None:
         return _find(self.codex_binary, _CODEX_FALLBACKS)
 
+    def choose_backend(self, asked: str | None = None) -> str:
+        """The agent for a new hunt: the one asked for, then the configured one, then Claude Code where Codex is missing."""
+        asked = (asked or "auto").lower()
+        if asked == "auto":
+            asked = self.backend
+        return "claude" if asked == "auto" and self.claude_path() and not self.astra_max().codex_path() else asked
+
     def pick_backend(self, prefer: str | None = None) -> tuple[str, str] | None:
         """Honor an explicit provider, including the one holding a resumed session."""
         pref = (prefer or "auto").lower()
-        if pref == "auto":
+        if pref not in ("claude", "codex"):  # auto, or a case first opened over MCP
             pref = self.backend
         # A missing requested CLI must not send a case to another provider.
         order = [pref] if pref in ("claude", "codex") else ["claude", "codex"]

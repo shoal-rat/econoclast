@@ -395,7 +395,7 @@ SMOKE = """
 import sys, importlib
 mods = ["econoclast.cli", "econoclast.app.api", "econoclast.arsenal.server", "econoclast.sicarius",
         "econoclast.viae", "econoclast.tesserae.pdf", "webview", "objc", "AppKit", "WebKit", "mcp",
-        "pandas", "numpy", "scipy", "statsmodels.api", "matplotlib", "openpyxl", "PIL"]
+        "pandas", "numpy", "scipy", "statsmodels.api", "matplotlib", "openpyxl", "PIL", "reportlab"]
 for m in mods:
     importlib.import_module(m)
 from pathlib import Path

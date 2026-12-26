@@ -14,6 +14,7 @@ import asyncio
 import base64
 import functools
 import json
+import os
 import time
 from typing import Any
 
@@ -38,8 +39,30 @@ def _server_class():  # noqa: ANN202
 
 def build_server(case_dir: str):  # noqa: ANN201
     arsenal = Arsenal(Case(case_dir))
+    attached = arsenal.case.meta().get("status") == "attached"
     mcp = _server_class()("econoclast-arsenal", instructions=(
-        "Use proclaim for methods, inflict_wound for findings and pronounce_verdict for the final report."))
+        "Hunt for fabrication, tampering, copying and spin in a research paper. "
+        + ("Start each paper with open_case, which returns your standing orders. " if attached else "")
+        + "proclaim gives each station's orders, inflict_wound records what you found and pronounce_verdict closes the "
+          "case with your fraud ruling and the probability of each kind."))
+
+    if attached:  # someone's own Claude Code or Codex session: one connection, as many papers as they like
+        @mcp.tool()
+        def open_case(paper: str, claim: str = "", data: str = "", lang: str = "en", depth: str = "thorough") -> dict:
+            """Start a case on one paper (URL, DOI, title or local path) and get the standing orders. Call it again for
+            the next paper. lang (en | zh) is the language of the report. The case plays live in the Econoclast app."""
+            from econoclast.arsenal.doctrine import brief, doctrine
+
+            case = arsenal.case
+            if any(e["kind"] != "case.opened" for e in case.events()):
+                case = Case.create(paper=paper, claim=claim, lang=lang, depth=depth, note="mcp")
+            case.update_meta(paper_input=paper, claim=claim, data_input=data, lang=lang, depth=depth,
+                             status="attached", backend_used="mcp", started=time.time(), pid=os.getpid())
+            case.emit("case.opened", backend="mcp", paper=paper, lang=lang, depth=depth, claim=claim)
+            arsenal.case, arsenal._paper = case, None
+            return {"case": case.id, "folder": str(case.root),
+                    "standing_orders": doctrine(lang=lang, minutes=90, has_subagents=True),
+                    "brief": brief(paper=paper, data=data, claim=claim, depth=depth, offerings=[])}
 
     async def thread(fn, *a, **kw):  # noqa: ANN001, ANN202
         return await anyio.to_thread.run_sync(lambda: fn(*a, **kw))
@@ -49,8 +72,8 @@ def build_server(case_dir: str):  # noqa: ANN201
     def proclaim(station: str, note: str = "", focus: str = "") -> dict:
         """Request guidance and log a visit in any order. Choose classis (source), scriptorium (text),
         forum (context), horreum (data), fabrica (rerun), palatium (design), aula (sensitivity), curia (review).
-        Optional focus: archive, qualitative, statistics, no_data, noise, figures, data, versions, manipulation, robustness,
-        did, iv, rdd, matching, panel_fe, rct, structural."""
+        Optional focus: forger, no_data, error_or_fraud, selection, copying, noise, figures, data, versions, statistics,
+        manipulation, robustness, archive, qualitative, did, iv, rdd, matching, panel_fe, rct, structural."""
         return arsenal.proclaim(station, note, focus)
 
     # ---------------------------------------------------------- classis
@@ -58,7 +81,8 @@ def build_server(case_dir: str):  # noqa: ANN201
     async def fetch_paper(url_or_doi: str) -> dict:
         """Download a paper into paper/ from a URL, an arXiv link, a DOI (doi:10.x/..) or a landing page.
 
-        Returns the local path. If the publisher blocks it, the result says so: use an authorized open copy or request a lawful file.
+        Returns the local path. If the publisher blocks it, the result says so: open the page in the browser, or
+        take an open version (arXiv, SSRN, NBER, RePEc, the authors' pages).
         """
         return await thread(arsenal.fetch_paper, url_or_doi)
 
@@ -87,7 +111,8 @@ def build_server(case_dir: str):  # noqa: ANN201
 
     @mcp.tool()
     def verify_quote(quote: str) -> dict:
-        """Check that a quote really appears in the paper (layout whitespace tolerant, preserving signs and punctuation)."""
+        """Find a quote in the paper. Numbers must match exactly; layout, case and line-break hyphens may differ.
+        A miss returns the closest passage."""
         return arsenal.verify_quote(quote)
 
     @mcp.tool()
@@ -127,6 +152,40 @@ def build_server(case_dir: str):  # noqa: ANN201
         except (ValueError, OSError, ArithmeticError) as exc:
             return {"error": str(exc)}
 
+    @mcp.tool()
+    async def table_forensics(locator: str, percentages: list[dict[str, Any]] | None = None,
+                              totals: list[dict[str, Any]] | None = None, groups: list[dict[str, Any]] | None = None,
+                              pooled: dict[str, Any] | None = None, balance_rows: list[dict[str, Any]] | None = None,
+                              independent_estimates: list[dict[str, Any]] | None = None) -> dict:
+        """Catch an invented table without any data. Copy cells exactly as printed, as strings ("1.50"):
+        percentages [{label, percent, n}]: does a whole number of people give it?
+        totals [{label, parts, total}]: do the parts add up? For a difference in differences, sign the parts.
+        groups [{label, n, mean, sd}] with pooled {n, mean, sd}: can these groups make that total? Are the SDs too alike?
+        balance_rows [{mean1, sd1, n1, mean2, sd2, n2}]: is the balance better than randomisation allows?
+        independent_estimates [{label, coef, se}] from separate samples or studies: do they agree too well, or succeed
+        too often? locator names the table."""
+        return await thread(arsenal.table_forensics, locator, percentages=percentages, totals=totals, groups=groups,
+                            pooled=pooled, balance_rows=balance_rows, independent_estimates=independent_estimates)
+
+    @mcp.tool()
+    async def match_source(path: str, other: str, other_label: str = "") -> dict:
+        """Was it taken from somewhere else? Compare this paper with another paper (PDF, TeX, HTML, text): shared runs of
+        numbers, identical estimates, copied passages. Or compare the authors' dataset with another dataset: pasted
+        columns, columns in the same order with noise added, distributions closer than two samples can be, shared
+        rows. Find the candidates on the web first, download them, then run this on each."""
+        return await thread(arsenal.match_source, path, other, other_label)
+
+    @mcp.tool()
+    async def audit_selection(path: str, unit: str, used: list[str], outcome: str, treatment: str,
+                              controls: list[str] | None = None, time: str = "", unit_effects: bool = False,
+                              time_effects: bool = False, claimed_sign: int = 0) -> dict:
+        """Were the countries, years or firms hand-picked? path is the FULL data the authors could have used, unit the
+        column naming the countries (or years, firms), used the ones in the paper. Re-estimates on their sample, on
+        everything available and on what they left out, shows which omitted units hurt the claim, and how rarely a
+        random sample of the same size does as well as theirs."""
+        return await thread(arsenal.audit_selection, path, unit, used, outcome, treatment, controls, time,
+                            unit_effects, time_effects, claimed_sign)
+
     @mcp.tool(structured_output=False)
     async def inspect_figure(path: str, page: int = 1, box: list[float] | None = None, other: str = "",
                              other_page: int = 1, other_box: list[float] | None = None) -> list[TextContent | ImageContent]:
@@ -152,11 +211,17 @@ def build_server(case_dir: str):  # noqa: ANN201
 
     @mcp.tool()
     async def forensics_data(path: str, treatment: str = "", covariates: list[str] | None = None,
-                             id_columns: list[str] | None = None, columns: list[str] | None = None) -> dict:
-        """Fabrication screens on a dataset: exact and near-duplicate rows, last-digit and Benford tests,
-        heaping, impossible values, and (with treatment + baseline covariates) Carlisle's test for balance
-        that is too good for a randomisation. Writes results in out/."""
-        return await thread(arsenal.forensics_data, path, treatment, covariates, id_columns, columns)
+                             id_columns: list[str] | None = None, columns: list[str] | None = None,
+                             outcome: str = "") -> dict:
+        """Fabrication screens on a dataset: exact and near-duplicate rows, blocks of values pasted elsewhere,
+        copies with noise added, round numbers with noise on top, respondents copied with the outcome shifted, rows out
+        of sequence in an otherwise sorted file, holes in the ids, columns made from another column plus a constant,
+        columns out of a random number generator, interviews that match on nearly every answer, last-digit and Benford tests, heaping,
+        impossible values, and (with treatment + baseline covariates) Carlisle's test for balance that is too
+        good for a randomisation. For .xlsx it also reads the calculation chain, which remembers where moved
+        rows used to sit, and the file's edit history. Give treatment, outcome and id_columns: each flag then shows the
+        effect with and without the suspicious rows."""
+        return await thread(arsenal.forensics_data, path, treatment, covariates, id_columns, columns, outcome)
 
     @mcp.tool()
     async def compare_versions(earlier: str, later: str, earlier_label: str = "earlier",
@@ -278,20 +343,19 @@ def build_server(case_dir: str):  # noqa: ANN201
     # ----------------------------------------------------------- wounds
     @mcp.tool()
     def investigation_schema() -> dict:
-        """Show investigation fields for inflict_wound."""
+        """The fields inflict_wound accepts under investigation. All optional."""
         from econoclast.case.audit import investigation_schema
 
         return investigation_schema()
 
     @mcp.tool()
-    def review_claim(track: str, axes: dict[str, str], alternative: str, falsifier: str, uncertainty: str,
-                     reconciliation: str, quote: str = "", sources: list[dict[str, str]] | None = None,
+    def review_claim(track: str, axes: dict[str, str], alternative: str = "", falsifier: str = "",
+                     uncertainty: str = "", reconciliation: str = "", quote: str = "", sources: list[dict[str, str]] | None = None,
                      review_mode: str = "single", reviews: list[dict[str, str]] | None = None) -> dict:
-        """Record the headline assessment and optional verbatim quote. Quantitative axes need direction,
-        magnitude, identification and policy_scope. Qualitative axes need context, interpretation,
-        counterexample and scope. Use track quantitative, qualitative or mixed (all axes).
-        sources = [{path, citation, quote, context}]. review_mode =
-        single, unavailable, or parallel with separate investigator and challenger {role, finding, basis}.
+        """Sum up what is left of the headline claim. axes: any of direction, magnitude, identification,
+        policy_scope (quantitative) and context, interpretation, counterexample, scope (qualitative).
+        sources = [{path, citation, quote, context}]. reviews = what each conspirator concluded,
+        [{role, finding, basis}], with review_mode single or parallel.
         """
         return arsenal.review_claim(track, axes, alternative, falsifier, uncertainty, reconciliation,
                                     quote, sources, review_mode, reviews)
@@ -299,19 +363,22 @@ def build_server(case_dir: str):  # noqa: ANN201
     @mcp.tool()
     def inflict_wound(blade: str, title: str, severity: str, detail: str, confidence: float = 0.6,
                       quote: str = "", location: str = "", remedy: str = "", evidence_kind: str = "text",
-                      artifacts: list[str] | None = None, classification: str = "credible_concern",
+                      artifacts: list[str] | None = None, classification: str = "",
                       investigation: dict[str, Any] | None = None) -> dict:
-        """Record a finding. blade: labyrinthus | canistrum | persona | inversio | theoria | novacula | mundus | scutum |
+        """Record what you found, in plain words. blade: labyrinthus | canistrum | persona | inversio | theoria | novacula | mundus | scutum |
         augur | tuba | bibliotheca | falsum | palimpsestus | fucus | abacus | speculum | mille_viae. severity: low | medium | high | critical.
-        evidence_kind: text (quote) or computation (artifacts). classification: confirmed_error, credible_concern,
-        reasonable_dispute or insufficient_evidence. See investigation_schema for investigation.
-        The same blade and title update a finding."""
+        evidence_kind: text (quote) or computation (artifacts). confidence is yours, 0 to 1, and counts as given.
+        When something was made up, changed, hidden or copied, say so in investigation: act_status = fabrication |
+        alteration | omission | copying; decision = manipulation (deliberate) | suspected_manipulation | error (honest
+        mistake); act = what was done; odds = {fabrication, alteration, omission, copying, error}, each 0 to 1. More
+        fields in investigation_schema. Optional classification: confirmed_error, credible_concern, reasonable_dispute.
+        The same blade and title update a wound."""
         return arsenal.inflict_wound(blade, title, severity, detail, confidence, quote, location, remedy,
                                      evidence_kind, artifacts, classification, investigation)
 
     @mcp.tool()
     def parry(blade: str, note: str, quote: str = "") -> dict:
-        """Record a check with no finding or an open question."""
+        """The paper held on this blade: say what you checked."""
         return arsenal.parry(blade, note, quote)
 
     # ------------------------------------------------------------- plea
@@ -335,9 +402,19 @@ def build_server(case_dir: str):  # noqa: ANN201
     # ----------------------------------------------------------- curia
     @mcp.tool()
     async def pronounce_verdict(headline: str, assessment: str, change_my_mind: str,
+                                fraud_call: str, fraud_confidence: float, fraud_odds: dict[str, float],
+                                fraud_reasons: dict[str, str], fraud_case: str,
                                 survived: list[str] | None = None) -> dict:
-        """Write the verdict and tabula.html, .md and .json."""
-        return await thread(arsenal.pronounce_verdict, headline, assessment, change_my_mind, survived)
+        """Close the case and write the report: an academic PDF, plus HTML, Markdown and JSON. fraud_call answers "is this paper faked?":
+        fabricated | manipulated | suspicious | clean. fraud_confidence is how sure you are of that call, 0 to 1.
+        fraud_odds gives each explanation its own probability, 0 to 1: fabrication (made up), alteration (tampered
+        with), omission (results hidden, samples hand-picked), copying (taken from others), error (honest mistake).
+        They can coexist, so they need not sum to one. fraud_reasons says why for each of the five, in a sentence or
+        two a reader can check: the traces behind a high number, what was tested and came back clean behind a low one.
+        fraud_case makes the case in two to four sentences: what was done, where it shows, what it bought, and why
+        it is or is not an honest mistake."""
+        return await thread(arsenal.pronounce_verdict, headline, assessment, change_my_mind, survived,
+                            fraud_call, fraud_confidence, fraud_case, fraud_odds, fraud_reasons)
 
     return mcp
 

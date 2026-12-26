@@ -6,7 +6,7 @@ import hashlib
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from econoclast.world import BLADE_KEYS, INTEGRITY_BLADES, SEVERITIES, SEVERITY_WEIGHT
+from econoclast.world import BLADE_KEYS, SEVERITIES, SEVERITY_WEIGHT
 
 EVIDENCE_KINDS = ("text", "computation")
 
@@ -39,7 +39,8 @@ class Wound:
         self.severity = self.severity if self.severity in SEVERITIES else "medium"
         self.evidence_kind = self.evidence_kind if self.evidence_kind in EVIDENCE_KINDS else "text"
         try:
-            self.confidence = max(0.0, min(1.0, float(self.confidence)))
+            value = float(self.confidence)
+            self.confidence = max(0.0, min(1.0, value)) if value == value else 0.6
         except (TypeError, ValueError):
             self.confidence = 0.6
         if not self.id:
@@ -47,37 +48,37 @@ class Wound:
             self.id = f"{self.blade}-{h}"
 
     @property
-    def effective_confidence(self) -> float:
-        """Confidence after the grounding gate.
+    def conduct(self) -> str:
+        """The act this wound names (fabrication, alteration, omission, copying, manipulation), or "suspected",
+        or "" when it names none or puts it down to an honest mistake."""
+        inquiry = self.data.get("inquiry") or {}
+        decision = inquiry.get("decision")
+        if decision == "error":
+            return ""
+        return inquiry.get("act_status") or {"manipulation": "manipulation",
+                                             "suspected_manipulation": "suspected"}.get(decision, "")
 
-        A text wound without a quote, or with a quote that is not in the paper, cannot
-        count for much: that is the rule that keeps the Sicarius from inventing blood.
+    @property
+    def effective_confidence(self) -> float:
+        """The Sicarius's own confidence, as long as something real stands behind the wound.
+
+        A quote found in the paper, an artifact, or a passage traced in another source is enough. A quote
+        the paper does not contain, or no evidence at all, cannot count for much: that keeps the blood real.
         """
         c = self.confidence
-        if self.evidence_kind == "text":
-            if not self.quote.strip():
-                c = min(c, 0.4)
-            elif self.verified is False:
-                c = min(c, 0.3)
-        elif not self.artifacts:
-            c = min(c, 0.5)
-        kind = self.data.get("classification")
-        if kind == "reasonable_dispute":
-            c = min(c, 0.5)
-        if kind and kind != "confirmed_error" and self.blade in INTEGRITY_BLADES:
-            c = min(c, 0.55)
-        if kind == "insufficient_evidence":
-            c = min(c, 0.3)
-        return c
+        if self.artifacts or self.data.get("traced") or (self.quote.strip() and self.verified is not False):
+            return c
+        if self.quote.strip():
+            return min(c, 0.3)
+        return min(c, 0.4 if self.evidence_kind == "text" else 0.5)
 
     @property
     def weight(self) -> float:
-        if self.data.get("classification") == "insufficient_evidence":
-            return 0.0
         return SEVERITY_WEIGHT.get(self.severity, 0.0) * self.effective_confidence
 
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
+        d["conduct"] = self.conduct
         d["effective_confidence"] = round(self.effective_confidence, 2)
         d["weight"] = round(self.weight, 2)
         return d

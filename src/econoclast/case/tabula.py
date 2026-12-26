@@ -8,18 +8,22 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from econoclast.case.audit import close_audit
 from econoclast.case.models import Wound
 from econoclast.case.presentation import (
     audit_lines,
+    current_score,
     finding_lines,
     priority_lines,
-    scope_score,
+    ruling_line,
     screen_lines,
 )
-from econoclast.case.score import compute_fragility
+from econoclast.case.score import compute_fragility, rule
 from econoclast.case.store import Case
+from econoclast.log import get_logger
 from econoclast.world import SEVERITY_LATIN, blade
 
+log = get_logger("tabula")
 _SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
 
 
@@ -33,11 +37,10 @@ def tabula_data(case: Case) -> dict:
     audit = verdict.get("audit", {})
     provisional = not local and not verdict and meta.get("audit_protocol") == "adaptive_v1"
     if provisional:
-        audit = {"protocol": "adaptive_v1", "provisional": True}
-        wounds = []
-    frag = {} if local or provisional else verdict.get("fragility") or compute_fragility(wounds)
+        audit = {**close_audit(case, wounds), "provisional": True}
+    frag = {} if local else verdict.get("fragility") or compute_fragility(wounds)
     adaptive = audit.get("protocol") == "adaptive_v1"
-    events = [] if provisional else [e for e in case.events() if e["seq"] > audit.get("target_seq", -1)]
+    events = case.events()
     if adaptive and not provisional:
         # The runner may deliver its final recap after the verdict. Keep only that recap
         # and the evidence available at closure, even when exporting the report later.
@@ -53,11 +56,10 @@ def tabula_data(case: Case) -> dict:
         chart["plot_record"] = next((m for m in viae.get("manifest", []) if m["path"] == "out/spec_curve.png"), None)
     final = next((e.get("text") for e in reversed(events) if e.get("kind") == "final"), "")
     zh = meta.get("lang") == "zh"
+    ruling = verdict.get("ruling") or ({} if local else rule(wounds))
     findings = [w.to_dict() for w in wounds]
     for item in findings:
         item["evidence_lines"] = finding_lines(item, zh)
-    if audit.get("withdrawn") or provisional:
-        final = ""
     screen = meta.get("screen") if meta.get("status") == "screened" else None
     if local and not screen:
         audit_text = ["初筛未完成" if zh else "Screen incomplete"]
@@ -73,7 +75,7 @@ def tabula_data(case: Case) -> dict:
         "lang": meta.get("lang", "en"),
         "backend": "local" if local else meta.get("backend_used") or meta.get("backend"),
         "target": audit["target"] if adaptive and not provisional else case.target(),
-        "fragility": scope_score(frag, audit),
+        "fragility": current_score(frag), "ruling": ruling, "ruling_line": ruling_line(ruling, zh),
         "verdict": verdict,
         "wounds": findings,
         "parries": ([e["parry"] for e in events if e["kind"] == "parry"] if adaptive
@@ -81,7 +83,7 @@ def tabula_data(case: Case) -> dict:
         "speculum": [{k: v for k, v in e.items() if k not in ("kind", "ts", "seq")} for e in speculum],
         "viae": chart,
         "final": final,
-        "field": _field(case) if not adaptive or audit.get("field_record") else None,
+        "field": _field(case),
     }
 
 
@@ -97,10 +99,22 @@ def write_tabula(case: Case) -> dict[str, str]:
     case.path("tabula.json").write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     case.path("tabula.md").write_text(render_markdown(data), encoding="utf-8")
     case.path("tabula.html").write_text(render_html(data, case.root), encoding="utf-8")
-    return {"html": "tabula.html", "markdown": "tabula.md", "json": "tabula.json"}
+    files = {"html": "tabula.html", "markdown": "tabula.md", "json": "tabula.json"}
+    try:
+        from econoclast.case.report_pdf import write_pdf
+
+        write_pdf(data, case.events(), case.path("tabula.pdf"), case.root)
+        files["pdf"] = "tabula.pdf"
+    except Exception as exc:  # noqa: BLE001 - a typesetting problem must never cost the traveller the verdict
+        log.warning("The PDF report could not be written: %s", exc)
+    return files
 
 
 # ------------------------------------------------------------------ markdown
+_FOOT_ZH = "每道伤口都附着引文、脚本或数据，照着就能重做一遍。"
+_FOOT_EN = "Every wound carries its quote, script or data. Follow it and you can redo the check yourself."
+
+
 def _plain(value: str) -> str:
     return html.escape(value).replace("[", "&#91;").replace("\n", " ")
 
@@ -114,6 +128,14 @@ def render_markdown(d: dict) -> str:
     if f:
         lines.append(f"**{f.get('band_latin', '')} · {band}** · fragility {f['score']}/100")
     lines.append("")
+    if d.get("ruling_line"):
+        lines += ["## " + _plain(d["ruling_line"]), ""]
+        if d["ruling"].get("case"):
+            lines += [_plain(d["ruling"]["case"]), ""]
+        if d["ruling"].get("odds"):
+            lines += ["| " + ("可能的情形" if zh else "What may have happened") + " | " + ("概率" if zh else "Probability") + " |",
+                      "|---|---:|", *(f"| {o['zh'] if zh else o['en']} | {o['p']:.0%} |" for o in d["ruling"]["odds"]), "",
+                      *(f"- **{o['zh'] if zh else o['en']}**: {_plain(o['why'])}" for o in d["ruling"]["odds"] if o.get("why")), ""]
     for item in d.get("priority", []):
         lines += ["> **" + _plain(item) + "**", ""]
     if v.get("headline"):
@@ -169,8 +191,7 @@ def render_markdown(d: dict) -> str:
         lines += ["## " + ("什么能改变裁决" if zh else "What would change the verdict"), "", v["change_my_mind"], ""]
     if v.get("survived"):
         lines += ["## " + ("站得住的部分" if zh else "What survived"), ""] + [f"- {s}" for s in v["survived"]] + [""]
-    lines += ["---", "_" + ("私人审计记录。行为、责任与故意须分别核对。" if zh else
-                          "Private audit. Verify conduct, attribution and intent separately.") + "_"]
+    lines += ["---", "_" + (_FOOT_ZH if zh else _FOOT_EN) + "_"]
     return "\n".join(lines) + "\n"
 
 
@@ -195,6 +216,13 @@ border-bottom:2px solid var(--gold);padding-bottom:4px;margin-top:38px}
 .w h3{margin:0 0 4px;font:600 19px "Cormorant Garamond","Noto Serif SC",serif}
 .meta{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#7a6a58}
 blockquote{margin:10px 0;padding:8px 14px;background:var(--marble);border-left:3px solid var(--gold);font-style:italic}
+.ruling{margin:18px 0;padding:14px 18px;border:3px double var(--red);color:var(--red)}
+.ruling b{font:600 22px Cinzel,"Noto Serif SC",serif;letter-spacing:.04em}.ruling p{margin:6px 0 0;color:var(--ink)}
+.odds{display:grid;grid-template-columns:minmax(9em,38%) 1fr 3.2em;gap:3px 10px;align-items:center;margin-top:11px;
+color:var(--ink);font-size:16px}.odds i{height:9px;background:#e2d8c2}.odds u{display:block;height:100%;background:var(--red)}
+.odds.error u{background:var(--lapis)}.odds em{grid-column:1/-1;font-style:normal;font-size:15px;color:#5d5042}
+.odds b{font:600 15px Cinzel,serif;text-align:right;letter-spacing:0}
+.ruling.suspicious{border-color:#c8742a;color:#a85a1c}.ruling.clean{border-color:var(--green);color:var(--green)}
 .unv{color:var(--red);font-size:13px}.rem{color:var(--green)}
 .p{margin:8px 0}.p b{font-family:Cinzel,serif;color:var(--green)}
 img{max-width:100%;border:3px solid var(--grout)}code{font-size:14px}
@@ -216,6 +244,13 @@ def render_html(d: dict, root: Path | None = None) -> str:
              f"<div><div class=latin>{e(f.get('band_latin', ''))}</div>"
              f"<div>{e(f.get('band_zh') if zh else f.get('band_en', ''))} · "
              f"{e(f.get('blurb_zh') if zh else f.get('blurb_en', ''))}</div></div></div>")
+    if d.get("ruling_line"):
+        parts.append(f"<div class='ruling {e(d['ruling']['call'])}'><b>{e(d['ruling_line'])}</b>"
+                     + (f"<p>{e(d['ruling']['case'])}</p>" if d["ruling"].get("case") else "")
+                     + "".join(f"<div class='odds {e(o['kind'])}'><span>{e(o['zh'] if zh else o['en'])}</span><i><u style='width:"
+                               f"{o['p']:.0%}'></u></i><b>{o['p']:.0%}</b>"
+                               + (f"<em>{e(o['why'])}</em>" if o.get("why") else "") + "</div>" for o in d["ruling"].get("odds", []))
+                     + "</div>")
     if d.get("priority"):
         parts.append("<aside class=w>" + "<br>".join(e(s) for s in d["priority"]) + "</aside>")
     if v.get("headline"):
@@ -274,9 +309,7 @@ def render_html(d: dict, root: Path | None = None) -> str:
     if v.get("survived"):
         parts.append(f"<h2>{'站得住的部分' if zh else 'What survived'}</h2><ul>"
                      + "".join(f"<li>{e(s)}</li>" for s in v["survived"]) + "</ul>")
-    parts.append("<p class=foot>" + ("私人审计记录。行为、责任与故意须分别核对。" if zh else
-                                     "Private audit. Verify conduct, attribution and intent separately.")
-                 + "</p>")
+    parts.append("<p class=foot>" + (_FOOT_ZH if zh else _FOOT_EN) + "</p>")
     return ("<!doctype html><html><head><meta charset=utf-8><meta name=viewport "
             "content='width=device-width,initial-scale=1'><title>Tabula · " + e(str(d["title"]))[:80]
             + "</title><style>" + _CSS + "</style></head><body><div class=wall><div class=tab>"

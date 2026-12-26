@@ -55,9 +55,9 @@ def test_quotes_are_checked_and_wounds_graded(armed):
     assert good["verified"] is True and good["effective_confidence"] == 0.8
     assert bad["verified"] is False and bad["effective_confidence"] == 0.3 and "warning" in bad
     assert a.inflict_wound("sword", "t", "high", "d")["error"]
-    assert a.inflict_wound("speculum", "t", "high", "d", evidence_kind="computation",
-                           artifacts=["out/nope.txt"])["error"]
-    assert len(case.wounds()) == 2
+    lost = a.inflict_wound("speculum", "t", "high", "d", evidence_kind="computation", artifacts=["out/nope.txt"])
+    assert "nope.txt" in lost["warning"] and lost["effective_confidence"] <= 0.5
+    assert len(case.wounds()) == 3
 
 
 def test_abacus_flags_impossible_stars_and_p(armed):

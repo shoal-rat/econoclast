@@ -1,7 +1,7 @@
 // The runner owns the queue. Opening or refreshing the dialog is read-only.
 import { api, isNative } from "./bridge.js";
 import { getLang, t } from "./i18n.js";
-import { scoreView } from "./ui.js";
+import { rulingText, scoreView } from "./ui.js";
 
 const el = (name) => document.getElementById("batch-" + name);
 const papers = () => el("papers").value.split(/\r\n?|\n/).map((s) => s.trim()).filter(Boolean);
@@ -25,9 +25,8 @@ function rowFor(row, index, open) {
   paper.textContent = (index + 1) + ". " + row.paper;
   const { score } = scoreView(row);
   status.textContent = t(row.status) + (score !== null ? " · " + t("fragility") + " " + score : "");
-  if (row.limited) status.textContent += " · " + t("limited_evidence");
+  if (row.ruling?.call) status.textContent += " · " + rulingText(row.ruling);
   if (row.priority) status.textContent += " · " + t("batch_priority") + " " + row.priority;
-  if (row.classes?.confirmed_error) status.textContent += " · " + t("batch_confirmed") + " " + row.classes.confirmed_error;
   if (Number.isFinite(row.flags)) status.textContent += " · " + row.flags + " " + t("flags");
   button.type = "button";
   button.disabled = !row.case_id || ["pending", "queued", "new"].includes(row.status);

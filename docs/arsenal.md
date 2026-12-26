@@ -1,8 +1,22 @@
 # The arsenal
 
 The arsenal is Econoclast's MCP server. Every hunt attaches it to the agent, bound to that hunt's case folder;
-you can also attach it to your own session (`claude mcp add econoclast -- econoclast arsenal`), in which case it
-opens a fresh case folder for the session. Every tool does real work and leaves an event in the case log.
+you can also attach it to your own session. Every tool does real work and leaves an event in the case log.
+
+## Use it from your own session, and watch in the app
+
+```bash
+claude mcp add econoclast -- econoclast arsenal
+codex mcp add econoclast -- econoclast arsenal
+```
+
+Then ask your agent to audit a paper. It starts with `open_case(paper, claim, data, lang, depth)`, which returns the
+Sicarius's full standing orders, and works from there with the tools below. Call it again for the next paper: one
+connection can work through a whole reading list. The case appears in the desktop app under recent hunts, where you can
+watch it live and read its Tabula. If your session ends before the verdict, the app offers to resume the hunt with its
+own agent.
+
+## The tools
 
 | Tool | Station | What it does |
 |---|---|---|
@@ -31,30 +45,34 @@ opens a fresh case folder for the session. Every tool does real work and leaves 
 | `run_submission(script, args, inputs)` | Fabrica | Mac research mode. Run an attached or downloaded program or a conversion script offline in a separate working copy. |
 | `reproduce(what, paper_value, reproduced_value, ...)` | Fabrica | record the comparison, absolute tolerance, environment, seed, generating script, input and output paths and file sizes |
 | `audit_code(folder)` | Fabrica | every drop, filter, recode, trim, merge and weight in the authors' Stata, R and Python |
-| `forensics_data(path, ...)` | Fabrica | duplicate and near-duplicate rows, terminal digits, Benford, heaping, impossible values, Carlisle balance test |
+| `forensics_data(path, treatment, outcome, id_columns)` | Fabrica | copied blocks, copies with noise added, round numbers with noise on top, moved rows, shifted copies, columns made from other columns, generated data, holes in the ids, the Excel calculation chain, digits, Benford, balance; shows the effect with and without the suspicious rows |
+| `table_forensics(locator, ...)` | Scriptorium | no data needed: impossible percentages, parts that do not add up, groups that do not pool, SDs too alike, arms too balanced, independent estimates that agree or succeed too often |
+| `match_source(path, other, other_label)` | Palatium, Horreum | was it taken from somewhere else: shared runs of numbers, estimates and passages between two papers; pasted, blurred or identically distributed columns between two datasets |
+| `audit_selection(path, unit, used, ...)` | Horreum, Aula | puts the countries, years or firms the authors left out back in, and says how rarely a random sample does as well as theirs |
 | `mille_viae(spec)` | Aula | the specification curve plus RDD and DiD design checks; records computed wounds itself |
-| `investigation_schema()` | all | arguments for competing mechanisms, attribution traces and uncertainty |
+| `investigation_schema()` | all | what a wound can say about who did what, why, and how probable each explanation is |
 | `review_claim(...)` | Curia | quantitative, qualitative or mixed review, sources, adverse evidence and reconciliation |
-| `inflict_wound(blade, ...)` | all | record a finding; text wounds must quote the paper, computation wounds must cite artifacts |
+| `inflict_wound(blade, ...)` | all | record a finding; a quote or artifact that cannot be found is flagged and weighs less |
 | `parry(blade, note)` | all | record a line of attack the paper withstood |
 | `plea(what, why, ...)` | all | ask the traveller for a file; waits for the answer |
-| `pronounce_verdict(...)` | Curia | compute the score and the seal, write the Tabula with the scope and gaps of the review |
+| `pronounce_verdict(...)` | Curia | the fraud ruling, a probability with its reason for each kind of fraud and for an honest mistake, the score and the seal; writes the PDF report and the Tabula |
 
 The core instructions live in `arsenal/doctrine.py`. `proclaim` retrieves station and method notes from
 `arsenal/guidance.py` on demand. The selected [review mode](batch-audit.md) determines which tools
 the agent can call.
 
-## Reporting conduct in a private audit
+## Saying what happened
 
-Call `investigation_schema()` for the current contract. The three hypotheses always have the same
-keys. Add `basis` to explain the relative evidence, confidence and effect on the claim. Supply
-`rebuttal` with the strongest competing account and the result of testing it.
+`investigation` on a wound records the act and the judgment:
 
-| What the record supports | Investigation fields |
+| Field | Says |
 |---|---|
-| Verified change, fabrication or omission | `act_status`, `basis`, `rebuttal`, `result_trace`, `process_trace` and a `confirmed_error` finding |
-| Leading hypothesis of deliberate manipulation | `decision=suspected_manipulation`, `basis`, `rebuttal`, moderate or stronger discriminating evidence |
-| Established intentional manipulation | `decision=manipulation`, direct evidence, `rebuttal` and all three traces including `intent_trace` |
+| `act_status` | `fabrication`, `alteration`, `omission` or `copying` |
+| `decision` | `manipulation` (deliberate), `suspected_manipulation`, `selection` or `error` (an honest mistake) |
+| `act`, `attribution`, `intent` | what was done, by whom, and what shows it was deliberate |
+| `basis`, `rebuttal` | the evidence that decided it, and the best innocent explanation with the test that broke it |
+| `odds` | the probability of each kind of fraud and of an honest mistake |
+| `result_trace`, `process_trace`, `intent_trace` | passages in local files, located for the reader |
 
-Traces are top-level objects inside `investigation`, each with `path`, `citation`, `quote` and `context`.
-See [the interpretation guide](interpreting-reports.md) for the distinction between observation and cause.
+Everything is optional and nothing is refused: the agent decides, the record shows what it decided on.
+`pronounce_verdict` does require a probability and a reason for every kind. See [Reading a Tabula](interpreting-reports.md).

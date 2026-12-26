@@ -44,7 +44,8 @@ def test_declared_reference_and_nearest_sign_change(tmp_path):
     assert flip["coef"] == pytest.approx(-.75, abs=.1)
     assert flip["ci95"][1] < 0 and s["reference"]["ci95"][0] > 0
     assert flip["n"] == 900
-    assert all(w.severity == "info" for w in viae_wounds(result))
+    wound, = viae_wounds(result)
+    assert wound.blade == "mille_viae" and "50%" in wound.title and "controls: +z" in wound.detail
 
 
 def test_negative_claim_can_fall_short_without_sign_change(tmp_path):
@@ -61,7 +62,7 @@ def test_negative_claim_can_fall_short_without_sign_change(tmp_path):
 
 @pytest.mark.parametrize("beta", [0., 1.])
 def test_no_automatic_wound_on_honest_null_or_stable_effect(tmp_path, beta):
-    cfg = SpecConfig(**_data(tmp_path, beta=beta, confounding=0.), preferred_sign=1,
+    cfg = SpecConfig(**_data(tmp_path, beta=beta, confounding=0.), preferred_sign=1 if beta else 0,
                      cluster=["", "group"], sample_filters=["", "group >= 10"])
     result = run_replication(cfg)
     assert not viae_wounds(result)
@@ -170,7 +171,13 @@ def test_zero_reference_and_exact_threshold_are_distinct():
     assert s["ci95_reaches_min_effect"] == s["ci95_below_min_effect"] == 0
 
 
-def test_precision_change_alone_does_not_trigger_a_finding():
-    rows = [{"coef": 1., "se": .5, "p": .046}, {"coef": 1., "se": .6, "p": .096}]
-    curve = {"summary": {"share_significant": .5}, "results": rows}
-    assert viae_wounds({"spec_curve": curve}) == []
+def test_a_promised_effect_that_is_not_there_wounds_deeply(tmp_path):
+    cfg = SpecConfig(**_data(tmp_path, beta=0., confounding=0.), preferred_sign=1, cluster=["", "group"])
+    wound, = viae_wounds(run_replication(cfg))
+    assert wound.severity == "high" and wound.blade == "mille_viae"
+
+
+@pytest.mark.parametrize("share,severity", [(.1, "high"), (.4, "medium"), (.7, "low"), (.9, None)])
+def test_the_share_of_roads_sets_the_depth(share, severity):
+    found = viae_wounds({"spec_curve": {"summary": {"share_significant_expected_sign": share, "n_specs_run": 40}}})
+    assert [w.severity for w in found] == ([severity] if severity else [])

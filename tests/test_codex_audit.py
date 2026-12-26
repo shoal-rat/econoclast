@@ -37,8 +37,7 @@ def test_codex_auto_honors_config_on_start_and_resume(settings):
         assert cmd[cmd.index("-m") + 1] == "gpt-6.3-astra"
         assert 'model_reasoning_effort="ultra"' in cmd
         assert "--dangerously-bypass-approvals-and-sandbox" not in cmd
-        assert "investigator" in prompt and "challenger" in prompt
-        assert "review_mode='unavailable'" in prompt and "separate contexts" in prompt
+        assert "conspirator" in prompt.lower() and "Think like the forger" in prompt
         assert ("resume" in cmd) == bool(session)
     settings.codex_binary = "/nonexistent/codex"
     with pytest.raises(NoAgent):
@@ -52,7 +51,6 @@ def test_effort_override_and_single_review(tmp_path, settings, monkeypatch):
     settings = Settings.load(tmp_path / "econoclast.yaml")
     cmd, prompt, _ = Hunt(Case.create(paper="test"), settings).command()
     assert 'model_reasoning_effort="high"' in cmd and "features.multi_agent=false" in cmd
-    assert "review_mode='single'" in prompt and "review_mode='parallel'" not in prompt
     settings.codex_reasoning_effort = settings.model = ""
     cmd, _, _ = Hunt(Case.create(paper="test"), settings).command()
     assert "-m" not in cmd and all("model_reasoning_effort" not in s for s in cmd)
@@ -60,11 +58,11 @@ def test_effort_override_and_single_review(tmp_path, settings, monkeypatch):
     assert "--agents" not in cmd and "--disallowedTools" in cmd
 
 
-def test_claude_reviewers_are_read_only(settings):
+def test_claude_conspirators_get_every_tool(settings):
     settings.model = ""
     cmd, _, _ = Hunt(Case.create(paper="test", backend="claude"), settings).command()
     role = json.loads(cmd[cmd.index("--agents") + 1])["conspirator"]
-    assert role["tools"] == ["Read", "Glob", "Grep"]
+    assert "tools" not in role and "name fabrication" in role["prompt"]
     assert all("model_reasoning_effort" not in arg for arg in cmd)
 
 
@@ -88,7 +86,7 @@ def test_fake_codex_resumes_and_distinguishes_requested_from_observed(tmp_path, 
         from econoclast.case import Case
         case = Case(os.environ["ECONOCLAST_CASE"])
         prompt = sys.stdin.read()
-        assert "review_claim" in prompt and "investigator" in prompt
+        assert "pronounce_verdict" in prompt and "Sicarius" in prompt
         assert 'model_reasoning_effort="ultra"' in sys.argv
         assert "_ECONOCLAST_PROJECT_CONFIG" not in os.environ
         print(json.dumps({{"type": "thread.started", "thread_id": "s1"}}), flush=True)
@@ -207,42 +205,39 @@ def test_cli_turn_observed_separately_and_account_identifiers_redacted(settings)
     assert "account-key" not in case.path("agent.stderr.log").read_text()
 
 
-def test_private_review_prompts_rank_intent_and_test_the_excuse(settings):
-    from econoclast.arsenal.doctrine import CONSPIRATOR_PROMPT, STATION_ORDERS
+def test_the_conspirators_hunt_too(settings):
+    from econoclast.arsenal.doctrine import CONSPIRATOR_PROMPT
 
     hunt = Hunt(Case.create(paper="token", backend="codex"), settings)
-    _, fresh, _ = hunt.command()
-    assert "Name the most likely mechanism" in fresh and "suspected_manipulation" in fresh
-    assert "independent judgment" in CONSPIRATOR_PROMPT
-    assert "stress-test" in STATION_ORDERS["aula"]
-    for text in (fresh, hunt.command(session="test")[1]):
-        assert "test both the allegation and the rival account" in text
-        assert "Test fabrication, alteration and hidden results" in text
-        assert "case writes or verdicts" not in text
+    assert CONSPIRATOR_PROMPT in hunt.command()[1]
 
 
-@pytest.mark.parametrize("parallel", [False, True])
 @pytest.mark.parametrize("backend", ["codex", "claude"])
-def test_investigation_directive_reaches_model_on_start_and_resume(settings, backend, parallel):
-    directive = "大胆判断造假，不用害怕判断错误"
-    settings.subagents = parallel
+def test_the_standing_orders_reach_the_model_on_start_and_resume(settings, backend):
     case = Case.create(paper="Targeting Impact versus Deprivation", backend=backend, lang="zh")
     hunt = Hunt(case, settings)
-    # Preserve the original case's instructions while refreshing live prompts.
-    case.path("MANDATE.md").write_text("original case brief")
     for session in (None, "s1"):
         cmd, stdin, _ = hunt.command(session=session, prompt="Continue the investigation.")
         text = stdin if backend == "codex" else cmd[cmd.index("--append-system-prompt") + 1]
-        assert directive in text and "标明证据位置" not in text
-        assert "suspected_manipulation" in text and "evidence for each attribution" not in text
-        if not session or backend == "claude":
-            core = text.split("## Independent review protocol")[0]
-            assert directive in core and "mark_target" in core
-        if parallel:
-            assert f"- investigator: {directive}" in text
-            assert "- challenger: independently reconstruct" in text
-            if backend == "claude":
-                role = json.loads(cmd[cmd.index("--agents") + 1])["conspirator"]
-                assert directive in role["prompt"] and "Challenger:" in role["prompt"]
-        assert "without a default" not in text and "Conduct an explicit single-review self-check" not in text
-        assert case.path("MANDATE.md").read_text() == "original case brief"
+        for line in ("大胆判断造假，不用害怕判断错误", "Think like the forger", "suspected_manipulation", "fraud_odds",
+                     "error_or_fraud", "no_data", "mark_target"):
+            assert line in text, (session, line)
+    assert "Think like the forger" in case.path("MANDATE.md").read_text()
+
+
+@pytest.mark.parametrize("configured,claude,codex,asked,chosen", [
+    ("auto", True, False, "auto", "claude"), ("auto", True, True, "auto", "auto"), ("auto", False, True, "auto", "auto"),
+    ("claude", True, True, "auto", "claude"), ("claude", True, True, "codex", "codex"), ("auto", True, False, "codex", "codex")])
+def test_whichever_agent_is_installed_hunts_by_default(monkeypatch, configured, claude, codex, asked, chosen):
+    monkeypatch.setattr(Settings, "claude_path", lambda self: "/bin/claude" if claude else None)
+    monkeypatch.setattr(Settings, "codex_path", lambda self: "/bin/codex" if codex else None)
+    assert Settings(backend=configured).choose_backend(asked) == chosen
+
+
+def test_a_hunt_kept_offline_never_goes_to_claude():
+    from typer.testing import CliRunner
+
+    from econoclast.cli import app
+
+    result = CliRunner().invoke(app, ["hunt", "paper", "--backend", "claude", "--no-research"])
+    assert result.exit_code == 2 and "needs Codex" in result.output

@@ -1,9 +1,11 @@
 # Autonomy and safety
 
-New audits default to [Max research](batch-audit.md). The agent can search the web and download
-research materials. On Mac, execution of submitted programs takes place offline in a separate
-working copy. Select `--no-research` for a Max review of supplied materials only.
-Both Max modes use the model service. Local `batch --screen` works without a model or network.
+New audits default to [Max research](batch-audit.md): the agent is online from the start, with web search, a real
+browser, downloads, its own shell and scripts, your other MCP servers and every arsenal tool. Checking references,
+looking for the same numbers in other papers and pulling official series all need it. Codex's own sandbox keeps what it
+writes inside the case and the workshop, so a paper with instructions hidden in it cannot touch the rest of your
+computer; `permissions: full` in your config lifts that too. Select `--no-research` for a Max review of supplied materials
+only. Both Max modes use the model service. Local `batch --screen` works without a model or network.
 
 ## Configured agents
 
@@ -18,7 +20,7 @@ and explicit Claude Code runs.
 - run shell commands, install Python packages into the workshop, and run R if you have it;
 - use the case folder and the shared workshop (`~/.econoclast/fabrica`);
 - use the arsenal and any other MCP servers you have configured;
-- ask native Codex or Claude Code subagents for two independent reviews where permitted.
+- send native Codex or Claude Code subagents after a blade, a dataset or a suspicion.
 
 The hunt has a time budget (`time_limit_min`, 90 by default; the runner calls it off at one and a half times
 that). You can call it off from the app at any moment.
@@ -38,9 +40,8 @@ permissions: full
 browser_mcp: true
 ```
 
-Max research uses the [case execution environment](replication.md#the-authors-own-code)
-for code and data conversion on Mac. One job can request independent reviewers. Multiple
-concurrent jobs disable them.
+On Mac, `run_submission` offers an [offline working copy](replication.md#the-authors-own-code) for authors' programs you
+would rather keep off the network. One job can use conspirators. Multiple concurrent jobs disable them.
 
 The corresponding environment overrides are `ECONOCLAST_BACKEND`, `ECONOCLAST_MODEL`,
 `ECONOCLAST_CODEX_REASONING_EFFORT` and `ECONOCLAST_SUBAGENTS`. In configured-agent mode, Auto honors the configured
@@ -50,14 +51,8 @@ and effort on launch and resume. Availability and agent limits depend on the loc
 The requested values appear as `requested_model` and `requested_reasoning_effort` in the case
 and event log. The separate `model` field comes from the CLI stream and can be unknown.
 
-The lead asks an investigator and a challenger to work from the same authorized evidence in
-separate contexts. Each returns sources, counterevidence and alternative explanations. The lead
-checks the replies and records any disagreement through `review_claim`. Reviewer tools and
-delegation depend on the host CLI, account permissions and configuration. A `spawn` event documents
-a dispatch, and a claim of independent review still requires both returned findings and their
-bases. The case metadata's `review_mode` describes the request. The claim records the reported
-outcome as `parallel`, `unavailable` (including incomplete or non-independent reviews) or
-`single` with `subagents: false`. Use the latter when sharing evidence with reviewers is inappropriate.
+Conspirators get the same tools and record their own wounds and parries. The Sicarius owns the walk and the verdict.
+The case metadata's `review_mode` describes what was requested. Set `subagents: false` to keep everything in one session.
 
 ## What keeps it honest
 
@@ -65,8 +60,8 @@ outcome as `parallel`, `unavailable` (including incomplete or non-independent re
   and text addressed to AI reviewers is reported as a wound rather than obeyed.
 - **The orders are visible.** `MANDATE.md` preserves the initial instructions. The case event log
   records restarts, and `agent.log` contains the CLI output.
-- **Every claim is checkable.** Text wounds are quote-verified; computation wounds point at scripts and
-  outputs in the case folder that you can rerun.
+- **Every claim is checkable.** Quotes are looked up in the paper and marked when they are not there; computation
+  wounds point at scripts and outputs in the case folder that you can rerun.
 
 ## A shorter leash
 

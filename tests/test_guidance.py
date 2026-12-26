@@ -37,13 +37,14 @@ def test_visit_by_need_and_resume():
     tool = Arsenal(case)
     target = tool.mark_target("token", design="DiD", decisive_test="map", data_availability="unavailable")
     assert set(target["checks"]) == {"no_data", "did"}
-    assert "error" in tool.proclaim("horreum", focus="no-such-check")
+    unknown = tool.proclaim("horreum", focus="no-such-check")
+    assert not unknown["checks"] and "forger" in unknown["topics"]
     assert "fetch_paper" in tool.proclaim("classis")["orders"]
-    assert "sensitivity" in tool.proclaim("aula")["orders"]
+    assert "multiverse" in tool.proclaim("aula")["orders"]
     assert "figures" in tool.proclaim("classis", focus="figures")["checks"]
-    prompt = resume_brief(case, reason="manual", backend="codex")
-    assert "classis -> aula -> classis" in prompt and "Decisive test: map" in prompt
-    assert [e["station"] for e in case.events() if e["kind"] == "station"] == ["classis", "aula", "classis"]
+    prompt = resume_brief(case, reason="manual")
+    assert "horreum -> classis -> aula" in prompt and "Decisive test: map" in prompt
+    assert [e["station"] for e in case.events() if e["kind"] == "station"] == ["horreum", "classis", "aula", "classis"]
     assert tool.mark_target("token", design="DiD", decisive_test="map", data_availability="unavailable")["reused"]
 
 
@@ -53,15 +54,14 @@ def test_research_tools_at_start_and_resume():
     hunt = Hunt(case, Settings(codex_binary=sys.executable))
     tools = asyncio.run(build_server(str(case.root)).list_tools())
     required = {"table_constraints", "inspect_figure", "fetch_paper", "run_submission", "forensics_data",
-                "fetch_dataset", "public_series", "prepare_environment"}
+                "fetch_dataset", "public_series", "prepare_environment", "table_forensics", "match_source",
+                "audit_selection", "fabrica_run", "check_references"}
     assert required <= {tool.name for tool in tools}
     for session in (None, "session"):
         args, prompt, _ = hunt.command(session=session)
         assert 'web_search="live"' in args
-        assert "sandbox_workspace_write.network_access=false" in args
-        enabled = next(v for v in args if v.startswith("mcp_servers.arsenal.enabled_tools="))
-        assert required <= set(json.loads(enabled.split("=", 1)[1]))
-        assert "fabrica_run" not in enabled and "run_submission" in prompt
+        assert "sandbox_workspace_write.network_access=true" in args
+        assert not any(v.startswith("mcp_servers.arsenal.enabled_tools=") for v in args)
         assert "Supplied materials only" not in prompt and "never supplied code" not in prompt
         assert "Complete all stations" not in prompt
 

@@ -4,10 +4,11 @@ import test from "node:test";
 import { setWorld } from "../src/econoclast/app/web/js/i18n.js";
 
 globalThis.location = { search: "" }; // bridge.js checks the preview flag on import
-const { Clepsydra, Frieze, ReviewDirector, scoreView } = await import("../src/econoclast/app/web/js/ui.js");
+const { Clepsydra, Frieze, ReviewDirector, scoreView, sealFor } = await import("../src/econoclast/app/web/js/ui.js");
+const { fragility } = await import("../src/econoclast/app/web/js/director.js");
 const { renderTabula } = await import("../src/econoclast/app/web/js/tabula.js");
 const keys = ["classis", "scriptorium", "forum", "horreum", "fabrica", "palatium", "aula", "curia"];
-setWorld({ stations: keys.map(key => ({ key, latin: key })), bands: [{ ceiling: 101, pose: "idle", en: "Survives" }] });
+setWorld({ severity_weight: { high: 5 }, integrity_blades: ["falsum"], stations: keys.map(key => ({ key, latin: key })), bands: [{ ceiling: 101, pose: "idle", en: "Survives" }] });
 const noop = () => {};
 
 function theatre() {
@@ -43,24 +44,37 @@ test("opening backdrop, station jumps, repeats and resume count only actual visi
   assert.equal(frieze.seen.size, 0);
 });
 
-test("legacy verdict animation remains available, limited evidence gets a neutral pose", async () => {
-  for (const limited of [false, true]) {
-    const { d, poses, done } = theatre();
-    await d.fastForward([{ kind: "station", station: "classis" },
-      { kind: "verdict", verdict: { fragility: { score: 0, limited } } }]);
-    assert.deepEqual(done(), ["classis"]);
-    assert.equal(d.score, limited ? null : 0);
-    assert.equal(poses.at(-1), limited ? "old_libra" : "old_up");
-  }
+test("a verdict always gets its score and its pose", async () => {
+  const { d, poses, done } = theatre();
+  await d.fastForward([{ kind: "station", station: "classis" }, { kind: "verdict", verdict: { fragility: { score: 0 } } }]);
+  assert.deepEqual(done(), ["classis"]);
+  assert.equal(d.score, 0);
+  assert.equal(poses.at(-1), "old_up");
 });
 
-test("incomplete coverage never assigns a survival band", () => {
+test("a deep act of fraud brings the score down as score.py does", () => {
+  const w = { blade: "canistrum", severity: "high", confidence: .9, effective_confidence: .9 };
+  assert.ok(fragility([w]) < 45);
+  assert.equal(fragility([{ ...w, conduct: "omission" }]), 45);
+  assert.equal(fragility([{ ...w, conduct: "alteration" }]), 80);
+  assert.equal(sealFor([{ ...w, conduct: "omission" }]), "fractum");
+});
+
+test("only a finished verdict has a band", () => {
   assert.equal(scoreView({ score: 0 }).label, "Survives");
-  assert.equal(scoreView({ score: 0, limited: true }).score, null);
-  assert.equal(scoreView({ score: 15, limited: true }).score, 15);
-  assert.equal(scoreView({ score: 15, limited: true }).band, null);
   assert.equal(scoreView({ score: 15 }, { withdrawn: true }).score, null);
   assert.equal(scoreView({}).score, null);
+});
+
+test("the report answers whether the paper is faked, kind by kind", () => {
+  const fields = {};
+  const root = { querySelector: key => fields[key] ??= {} };
+  renderTabula(root, { fragility: { score: 80 }, verdict: {}, ruling: { call: "fabricated", en: "Fabricated", zh: "造假",
+    confidence: .85, case: "Rows 40 to 71 were moved.", odds: [{ kind: "alteration", en: "Tampered", zh: "篡改", p: .85 },
+      { kind: "error", en: "Honest mistake", zh: "无意错误", p: .05 }] } }, { demo: true });
+  assert.match(root.innerHTML, /Fabricated · 85%/);
+  assert.match(root.innerHTML, /Rows 40 to 71 were moved/);
+  assert.match(root.innerHTML, /Honest mistake[\s\S]*5%/);
 });
 
 test("provisional reports show neither an invented score nor seal or survival text", () => {

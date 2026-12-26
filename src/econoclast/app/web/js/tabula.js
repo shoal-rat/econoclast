@@ -5,7 +5,7 @@ import { escapeHtml } from "./director.js";
 import { bandFor, blurb, bladeName, getLang, getWorld, t } from "./i18n.js";
 import { md } from "./md.js";
 import { hash, paintScar } from "./stage.js";
-import { scoreView, sevDots } from "./ui.js";
+import { rulingText, scoreView, sevDots, toast } from "./ui.js";
 
 export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo } = {}) {
   const f = d.fragility || {};
@@ -14,8 +14,7 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
   const screening = d.screen || meta.screen_only;
   const pending = screening || d.audit?.provisional;
   const { score, band, label } = scoreView(screening ? {} : f, d.audit);
-  const detail = band ? blurb(band) : f.limited && !d.audit?.provisional && !d.audit?.withdrawn
-    ? (getLang() === "zh" ? f.blurb_zh : f.blurb_en) : "";
+  const detail = band ? blurb(band) : "";
   const wounds = d.wounds || [];
   const parries = d.parries || [];
   const dur = meta.ended && meta.started ? Math.round((meta.ended - meta.started) / 60) : null;
@@ -29,7 +28,8 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
         ${escapeHtml(d.backend || "")}${dur ? ` · ${dur} min` : ""}${demo ? ` · ${t("demo_banner")}` : ""}<br>
         ${pending ? "" : `${wounds.length} ${t("wounds").toLowerCase()} · ${parries.length} ⛨`}</div>
       <div class="btns">
-        ${demo ? "" : `<button class="ghost" id="tb-html">${t("open_html")}</button>
+        ${demo ? "" : `<button class="ghost" id="tb-pdf">${t("open_pdf")}</button>
+        <button class="ghost" id="tb-html">${t("open_html")}</button>
         <button class="ghost" id="tb-folder">${t("reveal")}</button>`}
         <button class="ghost" id="tb-replay">${t("replay")}</button>
         ${onResume ? `<button class="tessera" id="tb-resume">${t("resume")}</button>` : ""}
@@ -38,6 +38,7 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
     </div>
     <article class="tab-main">
       <h1>${escapeHtml(d.title || "")}</h1>
+      ${rulingPanel(d.ruling)}
       ${d.priority?.length ? '<aside class="audit-priority">' + evidenceList(d.priority) + '</aside>' : ""}
       ${v.headline ? `<p class="headline">${escapeHtml(v.headline)}</p>` : ""}
       ${v.assessment ? `<p>${escapeHtml(v.assessment)}</p>` : ""}
@@ -48,7 +49,7 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
       ${fieldSection(d.field)}
       ${d.audit_lines?.length ? '<h2>' + (getLang() === "zh" ? "证据与复核" : "Evidence and review") +
         '</h2>' + evidenceList(d.audit_lines) : ""}
-      ${pending ? "" : `<h2>${t("w_title")} (${wounds.length})</h2>
+      ${pending && !wounds.length ? "" : `<h2>${t("w_title")} (${wounds.length})</h2>
         ${wounds.length ? wounds.map(woundCard).join("") : `<p>${t("none_yet")}</p>`}`}
       ${parries.length ? `<h2>${t("p_title")}</h2>${parries.map((p) =>
         `<div class="pcard"><b>${bladeName(p.blade).latin}</b>${escapeHtml(p.note)}</div>`).join("")}` : ""}
@@ -72,6 +73,7 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
   $("#tb-replay").onclick = onReplay;
   if (onResume) $("#tb-resume").onclick = onResume;
   if (!demo) {
+    $("#tb-pdf").onclick = async () => { if (!(await api.open_pdf(d.id)).ok) toast(t("pdf_failed")); };
     $("#tb-html").onclick = () => api.open_external(d.id, "tabula.html");
     $("#tb-folder").onclick = () => api.reveal(d.id, "");
     root.querySelectorAll(".art").forEach((el) => { el.onclick = () => api.reveal(d.id, el.dataset.p); });
@@ -86,13 +88,22 @@ function integrityPanel(f, wounds) {
   const key = f.seal || "integrum";
   const sl = (w.seals || []).find((x) => x.key === key) || {};
   const zh = getLang() === "zh";
-  const marks = wounds.filter((x) => (w.integrity_blades || []).includes(x.blade));
+  const marks = wounds.filter((x) => (w.integrity_blades || []).includes(x.blade) || x.conduct);
   return `<div class="integrity ${key}"><div class="seal-ind ${key}"><i></i></div>
     <div><b>${escapeHtml(sl.latin || "")} · ${escapeHtml(zh ? sl.zh : sl.en)}</b>
     <div>${escapeHtml(zh ? sl.blurb_zh : sl.blurb_en)}</div>
     ${marks.length ? `<div style="margin-top:6px">${marks.map((m) => `<span class="stamp" style="margin:3px 6px 0 0;font-size:13px">
-      <b style="font-size:12px">${escapeHtml(bladeName(m.blade).latin.toUpperCase())}</b>${escapeHtml(m.title)}</span>`).join("")}</div>` : ""}
-    <div style="margin-top:6px;font-size:14px;color:#7a6a58;font-style:italic">${t("integrity_note")}</div></div></div>`;
+      <b style="font-size:12px">${escapeHtml(bladeName(m.blade).latin.toUpperCase())}</b>${escapeHtml(m.title)}</span>`).join("")}</div>` : ""}</div></div>`;
+}
+
+// The answer to "is this paper faked?", with a probability for each way it could have been.
+function rulingPanel(r) {
+  if (!r?.call) return "";
+  const zh = getLang() === "zh";
+  return `<section class="ruling ${r.call}"><h2>${t("ruling")}</h2><b class="call">${escapeHtml(rulingText(r))}</b>
+    ${r.case ? `<p>${escapeHtml(r.case)}</p>` : ""}
+    ${(r.odds || []).map((o) => `<div class="odds ${o.kind}"><span>${escapeHtml(zh ? o.zh : o.en)}</span>
+      <i><u style="width:${Math.round(o.p * 100)}%"></u></i><b>${Math.round(o.p * 100)}%</b>${o.why ? `<em>${escapeHtml(o.why)}</em>` : ""}</div>`).join("")}</section>`;
 }
 
 function fieldSection(fld) {

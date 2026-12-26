@@ -24,9 +24,9 @@ def test_quote_uses_loaded_text_and_source_label(tmp_path):
     assert hit["page"] == hit["end_page"] == 2
     assert paper.text[hit["start_char"]:hit["end_char"]] == TITLE.replace(" versus", "\nversus")
     assert not check_quote(paper, TITLE.replace("versus", "and"))["found"]
-    assert not check_quote(paper, "Impact")["found"]
+    assert check_quote(paper, "Impact")["found"] and not check_quote(paper, "of")["found"]
     paper.text += "\n" + TITLE
-    assert check_quote(paper, TITLE)["reason"] == "ambiguous"
+    assert check_quote(paper, TITLE)["found"] and check_quote(paper, TITLE)["matches"] == 2
 
 
 def test_source_ref_contains_only_relative_path_and_byte_count(tmp_path):
@@ -38,7 +38,19 @@ def test_source_ref_contains_only_relative_path_and_byte_count(tmp_path):
     assert artifact_ref(tmp_path, source) == ref
     hit = check_source_quote(tmp_path, ref["path"], TITLE)
     assert hit["artifact"] == ref and hit["line"] == hit["end_line"] == 2
-    assert not check_source_quote(tmp_path, source, TITLE.lower())["found"]
+    assert check_source_quote(tmp_path, source, TITLE.lower())["found"]
+    assert not check_source_quote(tmp_path, source, TITLE.replace("versus", "or"))["found"]
+
+
+@pytest.mark.parametrize("printed,quoted,found", [
+    ("a coeffi-\ncient of −0.125 (0.04)", "a coefficient of -0.125 (0.04)", True),
+    ("“Wages” rose by 1.50 points", '"wages" rose by 1.50 points', True),
+    ("falls by -0.125 points", "falls by 0.125 points", False),
+    ("a sample of 1,250 firms", "a sample of 1,25 firms", False),
+])
+def test_layout_is_forgiven_and_numbers_are_not(printed, quoted, found):
+    paper = Paper(title=TITLE, path="input.txt", source_format="text", text=printed)
+    assert check_quote(paper, quoted)["found"] is found
 
 
 def test_external_files_use_absolute_references(tmp_path):

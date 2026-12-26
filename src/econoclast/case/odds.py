@@ -13,14 +13,12 @@ from itertools import product
 
 _EVENTS = ("error", "selection", "manipulation")
 _CONTEXT = ("reference_class", "evidence", "prior_source", "likelihood_source")
-_SCOPE = (
-    "Separate binary events may co-occur. Each interval is conditional on the "
-    "reference class and supplied bounds. The endpoints need not sum to one. "
-    "Sources and applicability require independent review. Odds alone cannot establish intent."
-)
+_SCOPE = "Separate events may co-occur, so the intervals need not sum to one."
 
 
 def _interval(pair, label: str, *, probability: bool) -> tuple[Fraction, Fraction]:
+    if type(pair) in (int, float):
+        pair = (pair, pair)
     if not isinstance(pair, (list, tuple)) or len(pair) != 2:
         raise ValueError(f"{label} needs [lower, upper]")
     for value in pair:
@@ -76,17 +74,16 @@ def estimate(calibration: dict | None) -> dict:
 
     intervals = {key: [0.0, 1.0] for key in _EVENTS}
     calibrated = []
-    if not missing:
-        for name in _EVENTS:
-            if name in boxes["priors"] and name in boxes["joint_lr"]:
-                intervals[name] = _posterior(boxes["priors"][name], boxes["joint_lr"][name])
-                calibrated.append(name)
-    if missing:
-        reason = "Missing calibration context: " + ", ".join(missing)
-    elif not calibrated:
+    for name in _EVENTS:
+        if name in boxes["priors"] and name in boxes["joint_lr"]:
+            intervals[name] = _posterior(boxes["priors"][name], boxes["joint_lr"][name])
+            calibrated.append(name)
+    if not calibrated:
         reason = "No event has both a prior interval and a joint evidence likelihood ratio."
     else:
         reason = ("Each calibrated event uses one joint likelihood ratio against its own complement. "
                   "Events missing either input retain [0, 1].")
+        if missing:
+            reason += " Not stated: " + ", ".join(missing) + "."
     return {"method": "bounded_bayes" if calibrated else "unidentified",
             "calibrated": calibrated, "intervals": intervals, "reason": reason, "scope": _SCOPE}

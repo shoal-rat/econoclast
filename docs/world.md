@@ -63,9 +63,9 @@ Integrity is judged apart from fragility. The seal covers integrity blades and e
 
 | Seal | | 中文 | Meaning |
 |---|---|---|---|
-| **Sigillum integrum** | Seal intact | 封印完好 | No qualifying flag among the completed checks. See gaps in the audit. |
-| **Sigillum dubium** | Seal questioned | 封印存疑 | Check the specific evidence, leading mechanism and decisive next test for each finding. |
-| **Sigillum fractum** | Seal broken | 封印破损 | A serious issue affects the evidence. Read the separate assessment of its cause. |
+| **Sigillum integrum** | Seal intact | 封印完好 | No integrity flag survived. |
+| **Sigillum dubium** | Seal questioned | 封印存疑 | Something in the numbers or the presentation needs explaining. |
+| **Sigillum fractum** | Seal broken | 封印破损 | Numbers that cannot be true, or data and versions bent toward the conclusion. |
 
 ## The figures on the wall
 

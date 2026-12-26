@@ -18,7 +18,7 @@ from pathlib import Path
 from econoclast.case.store import Case
 
 _SANDBOX = "/usr/bin/sandbox-exec"
-_TIMEOUT = 300
+_TIMEOUT = 3600  # a real replication package takes its time
 _TAIL = 6000
 
 # WORK is passed as a sandbox parameter, never interpolated into the profile.
@@ -80,8 +80,8 @@ def _libraries(case: Case) -> Path:
 
 def prepare_environment(case: Case, packages: list[str]) -> dict:
     """Resolve binary distributions for the exact interpreter used by the offline runner."""
-    if not case.meta().get("research") or sys.platform != "darwin":
-        return {"ok": False, "error": "Requires a Mac research case."}
+    if case.meta().get("case_materials_only") or sys.platform != "darwin":
+        return {"ok": False, "error": "This runner needs macOS and web access. Use fabrica_build instead."}
     if not all(re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*(?:==[a-zA-Z0-9_.+!-]+)?", p) for p in packages):
         return {"ok": False, "error": "Specify PyPI names or name==version."}
     py = _runtime(".py")[0]
@@ -233,8 +233,8 @@ def run_submission(case: Case, script: str, args: list[str] | None = None,
                    inputs: list[str] | None = None) -> dict:
     """Run a selected script in a fresh copy. Arguments are literal, relative to the package root."""
     meta = case.meta()
-    if not meta.get("research") or sys.platform != "darwin" or not os.access(_SANDBOX, os.X_OK):
-        return {"ok": False, "status": "blocked", "error": "Requires Mac research mode and sandbox-exec."}
+    if meta.get("case_materials_only") or sys.platform != "darwin" or not os.access(_SANDBOX, os.X_OK):
+        return {"ok": False, "status": "blocked", "error": "The offline runner needs macOS. Use fabrica_run instead."}
     try:
         if args is not None and (not isinstance(args, list) or not all(isinstance(a, str) for a in args)):
             raise ValueError("Pass script arguments as a list of strings.")

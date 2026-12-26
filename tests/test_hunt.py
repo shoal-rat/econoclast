@@ -150,8 +150,8 @@ def test_codex_command_wiring(tmp_path):
     assert cmd[:3] == [str(fake), "exec", "--json"] and cmd[-1] == "-"
     assert "--dangerously-bypass-approvals-and-sandbox" in cmd
     assert any(c.startswith("mcp_servers.arsenal.args=") for c in cmd)
-    assert "# Econoclast · private research audit" in stdin and "The decree to test: p" in stdin
-    assert "review_claim" in stdin and "pronounce_verdict" in stdin
+    assert "# You are the Sicarius" in stdin and "The decree to test: p" in stdin
+    assert "inflict_wound" in stdin and "pronounce_verdict" in stdin
 
 
 def test_reap_orphans_marks_dead_runs():
@@ -193,7 +193,13 @@ def test_detached_hunt_runs_its_own_process_and_arsenal(tmp_path):
                 await s.call_tool("proclaim", {{"station": "classis"}})
                 await s.call_tool("parry", {{"blade": "tuba", "note": "modest claims"}})
                 await s.call_tool("pronounce_verdict", {{"headline": "Stands.", "assessment": "Nothing landed.",
-                                                        "change_my_mind": "n/a", "survived": []}})
+                                                        "change_my_mind": "n/a", "survived": [],
+                                                        "fraud_call": "clean", "fraud_confidence": 0.9,
+                                                        "fraud_odds": dict.fromkeys(("fabrication", "alteration",
+                                                                                     "omission", "copying", "error"), 0.05),
+                                                        "fraud_reasons": dict.fromkeys(("fabrication", "alteration",
+                                                                                        "omission", "copying", "error"), "why"),
+                                                        "fraud_case": "Every number checked out."}})
                 return len((await s.list_tools()).tools)
         n = asyncio.run(probe())
         print(json.dumps({{"type": "system", "subtype": "init", "model": "fake", "session_id": "d1"}}), flush=True)

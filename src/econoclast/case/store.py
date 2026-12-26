@@ -118,7 +118,7 @@ class Case:
         Resume presses cannot start two runners."""
         with _locked(self.path(".meta.lock")):
             meta = self.meta()
-            if meta.get("screen_only") or meta.get("status") in ("running", "starting", "screened"):
+            if meta.get("screen_only") or meta.get("status") in ("running", "starting", "attached", "screened"):
                 return False
             meta.update({"status": "starting", "claimed": time.time(), "runner_pid": None, **changes})
             self.write_meta(meta)
@@ -167,16 +167,16 @@ class Case:
 
     def target(self) -> dict[str, Any]:
         """The decree under attack, as last reported by the Sicarius."""
-        tgt: dict[str, Any] = {}
         paper: dict[str, Any] = {}
+        claim: dict[str, Any] = {}
         for e in self.events():
             if e.get("kind") == "intel" and e.get("about") in ("paper", "target"):
                 values = {k: v for k, v in e.items() if k not in ("kind", "ts", "seq", "about")}
-                if e["about"] == "paper":
-                    paper = tgt = values
+                if e["about"] == "paper":  # reading another edition keeps the claim under attack
+                    paper = values
                 else:
-                    tgt = {**paper, **values}
-        return tgt
+                    claim = values
+        return {**paper, **claim}
 
     def verdict(self) -> dict[str, Any] | None:
         try:
@@ -197,7 +197,7 @@ class Case:
             "backend": meta.get("backend_used") or meta.get("backend"),
             "score": (v.get("fragility") or {}).get("score"),
             "band": (v.get("fragility") or {}).get("band"),
-            "limited": bool((v.get("fragility") or {}).get("limited")),
+            "ruling": v.get("ruling") or {},
         }
 
     # ------------------------------------------------------------ offerings

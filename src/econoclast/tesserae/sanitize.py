@@ -15,6 +15,7 @@ Grounded in the recent literature on LLM peer review:
 from __future__ import annotations
 
 import re
+import unicodedata
 
 # Zero-width and other invisible/control characters used to hide injected text.
 _INVISIBLE = re.compile(
@@ -75,37 +76,57 @@ def normalize_for_match(text: str) -> str:
     return " ".join(text.split())
 
 
-def locate_quote(text: str, quote: str) -> dict:
-    """Locate a unique continuous quotation in extracted text, never a partial paraphrase.
+_FOLD = str.maketrans({**dict.fromkeys("‐‑‒–—−", "-"), **dict.fromkeys("‘’‚`´", "'"),
+                       **dict.fromkeys("“”„«»", '"'), "\u00ad": None, "\u200b": None})
 
-    Offsets are zero-based and end-exclusive, lines one-based. A match establishes
-    occurrence only. Its interpretation still needs the surrounding passage.
+
+def _fold(text: str) -> tuple[str, list[int]]:
+    """Text as a reader hears it: no layout, one kind of dash and quotation mark, no case, ligatures opened.
+    Words broken over a line join up. Returns the folded text and where each character came from."""
+    chars: list[str] = []
+    origin: list[int] = []
+    for i, c in enumerate(text):
+        for f in (c if c.isascii() else unicodedata.normalize("NFKC", c)).translate(_FOLD).casefold():
+            if f.isspace():
+                continue
+            # a hyphen inside a word, whether printed or added by the line break
+            if f.isalpha() and len(chars) > 1 and chars[-1] == "-" and chars[-2].isalpha():
+                chars.pop()
+                origin.pop()
+            chars.append(f)
+            origin.append(i)
+    return "".join(chars), origin
+
+
+def _cut_number(text: str, start: int, end: int) -> bool:
+    """Whether the match would drop a sign, a decimal place or a percent sign that the text prints."""
+    before, after = text[max(0, start - 1):start], text[end:end + 2]
+    return bool((text[start].isdigit() and before and (before in ".,+-−" or before.isdigit()))
+                or (text[end - 1].isdigit() and re.match(r"\d|[.,]\d|[%‰]", after)))
+
+
+def locate_quote(text: str, quote: str) -> dict:
+    """Find where a quotation stands in extracted text. Numbers must match digit for digit, sign and all;
+    layout, case, dashes and line-break hyphens may differ. A passage printed several times is found at its
+    first occurrence. Offsets are zero-based and end-exclusive, lines one-based.
     """
-    q = normalize_for_match(quote)
-    if sum(c.isalnum() for c in q) < 12:
+    q, _ = _fold(quote)
+    if sum(c.isalnum() for c in q) < 4:
         return {"found": False, "reason": "too_short"}
-    pattern = r"\s+".join(re.escape(word) for word in q.split())
-    # Don't match the suffix of a word or silently remove a number's minus sign,
-    # decimal places or percent unit. CJK clauses need no separating spaces.
-    if q[0].isascii() and q[0].isalnum():
-        pattern = r"(?<![A-Za-z0-9_])" + pattern
-    if q[0].isdigit():
-        pattern = r"(?<![.,+\-−])" + pattern
-    if q[-1].isascii() and q[-1].isalnum():
-        pattern += r"(?![A-Za-z0-9_])"
-    if q[-1].isdigit():
-        pattern += r"(?![.,]\d|[%‰])"
-    matches = re.finditer(pattern, text)
-    first = next(matches, None)
-    if first is None:
+    folded, origin = _fold(text)
+    hits: list[tuple[int, int]] = []
+    at = folded.find(q)
+    while at >= 0:
+        start, end = origin[at], origin[at + len(q) - 1] + 1
+        if not _cut_number(text, start, end):
+            hits.append((start, end))
+        at = folded.find(q, at + 1)
+    if not hits:
         return {"found": False, "reason": "not_found", "matches": 0}
-    count = 1 + sum(1 for _ in matches)
-    if count > 1:
-        return {"found": False, "reason": "ambiguous", "matches": count}
-    start, end = first.span()
+    start, end = hits[0]
     line = 1 + text.count("\n", 0, start)
     return {
-        "found": True, "reason": "matched", "matches": 1,
+        "found": True, "reason": "matched", "matches": len(hits),
         "start_char": start, "end_char": end,
         "line": line, "end_line": line + text.count("\n", start, end),
     }
