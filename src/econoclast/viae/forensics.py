@@ -11,15 +11,13 @@ evidence and the check that settles it.
 from __future__ import annotations
 
 import math
+import re
 from collections import Counter
+from itertools import combinations
 
 import numpy as np
 
-
-def _numeric(s) -> bool:  # noqa: ANN001
-    from pandas.api.types import is_bool_dtype, is_numeric_dtype
-
-    return is_numeric_dtype(s) and not is_bool_dtype(s)
+from econoclast.viae.tampering import _numeric, derived, label_like
 
 
 def _chi2_p(chi2: float, df: int) -> float:
@@ -31,16 +29,36 @@ def _chi2_p(chi2: float, df: int) -> float:
         return math.exp(-chi2 / 2)
 
 
+def _agreeing(df, without: list) -> int:  # noqa: ANN001
+    """Pairs of rows that agree on every column, leaving some columns out."""
+    size = df.groupby([c for c in df.columns if c not in without], dropna=False, observed=True, sort=False).size().to_numpy()
+    return int((size * (size - 1) // 2).sum())
+
+
 def duplicates(df, id_cols: list[str] | None = None) -> dict:  # noqa: ANN001
     """Exact copies, and rows identical to another on every column but one (copy-and-tweak)."""
     cols = [c for c in df.columns if c not in (id_cols or [])]
     sub = df[cols]
     exact_mask = sub.duplicated(keep=False)
     near_mask = exact_mask & False
+    # A file that somebody copied has many exact twins and hardly any rows one answer apart. A short or coarse form has
+    # more rows one answer apart than exact twins, and more two apart than one: that is how chance looks.
+    exact, one_off, two_off = _agreeing(sub, []), None, None
     if 4 <= len(cols) <= 80 and len(sub) <= 200000:
+        twice = derived(sub)
+        cols = [c for c in cols if c not in twice]  # age and age squared differ together: that is one answer apart, not two
+        sub = sub[cols]
+        codes = sub.apply(lambda s: s.factorize(use_na_sentinel=False)[0])
+        apart = {c: _agreeing(codes, [c]) - exact for c in cols}
+        one_off = sum(apart.values())
         for c in cols:
-            near_mask |= sub.drop(columns=[c]).duplicated(keep=False)
+            if apart[c]:
+                near_mask |= sub.drop(columns=[c]).duplicated(keep=False)
         near_mask &= ~exact_mask
+        if one_off and len(cols) >= 5:
+            both = list(combinations(cols, 2))
+            tried = both if len(both) <= 60 else [both[i] for i in np.random.default_rng(0).choice(len(both), 60, replace=False)]
+            two_off = sum(_agreeing(codes, list(p)) - exact - apart[p[0]] - apart[p[1]] for p in tried) * len(both) / len(tried)
     # Two people can give the same few ticks on a short form. How many pairs would that make?
     n = len(sub)
     alike = [max(float((sub[c].value_counts(dropna=False, normalize=True) ** 2).sum()), 1e-12) for c in cols]
@@ -48,7 +66,8 @@ def duplicates(df, id_cols: list[str] | None = None) -> dict:  # noqa: ANN001
     chance = n * (n - 1) / 2 * all_agree
     chance_near = n * (n - 1) / 2 * sum(all_agree / a for a in alike) if len(alike) < 200 else 0.0
     return {"rows": int(n), "exact_duplicate_rows": int(exact_mask.sum()), "near_duplicate_rows": int(near_mask.sum()),
-            "pairs_expected_by_chance": round(chance, 3), "near_pairs_expected_by_chance": round(chance_near, 3)}
+            "pairs_expected_by_chance": round(chance, 3), "near_pairs_expected_by_chance": round(chance_near, 3),
+            "exact_pairs": exact, "pairs_one_answer_apart": one_off, "pairs_two_answers_apart": None if two_off is None else round(two_off)}
 
 
 def last_digits(series) -> dict:  # noqa: ANN001
@@ -57,9 +76,13 @@ def last_digits(series) -> dict:  # noqa: ANN001
     Applies to measurements with 3+ significant digits and many distinct values. Prices,
     half-unit counts and other naturally heaped columns are skipped rather than flagged.
     """
+    from scipy.stats import binom
+
     x = series.dropna()
     if len(x) < 100 or x.nunique() < 50:
         return {"n": int(len(x)), "ran": False, "reason": "too few distinct values"}
+    if x.nunique() < 0.3 * len(x) and x.value_counts(normalize=True).iloc[:10].sum() > 0.3:
+        return {"n": int(len(x)), "ran": False, "reason": "a few values make up most of the column"}
     vals = x.astype(float)
     strs = [repr(v) for v in vals.tolist()]  # the shortest form: the precision the data was recorded at
     decimals = max((len(t.split(".")[1]) if "." in t and not t.endswith(".0") else 0) for t in strs)
@@ -80,7 +103,15 @@ def last_digits(series) -> dict:  # noqa: ANN001
     exp = n / 10
     chi2 = sum((cnt.get(str(d), 0) - exp) ** 2 / exp for d in range(10))
     p = _chi2_p(chi2, 9)
-    return {"n": n, "ran": True, "chi2": round(chi2, 1), "p": round(p, 8), "suspect": p < 1e-4,
+    # Money, hours and weights pile up on 0 and 5 because people round. A made-up column avoids them, or likes some of
+    # the other eight digits better than others.
+    rest = [cnt.get(str(d), 0) for d in (1, 2, 3, 4, 6, 7, 8, 9)]
+    even = sum(rest) / 8
+    p_rest = _chi2_p(sum((c - even) ** 2 / even for c in rest), 7) if even >= 5 else 1.0
+    shy = float(binom.cdf(cnt.get("0", 0) + cnt.get("5", 0), n, 0.2))
+    grid = max(rest) > 4 * (sorted(rest)[3] + 1)  # a unit conversion leaves some digits empty
+    return {"n": n, "ran": True, "chi2": round(chi2, 1), "p": round(p, 8), "p_without_0_and_5": round(p_rest, 8),
+            "p_avoids_0_and_5": round(shy, 8), "suspect": bool(shy < 1e-5 or p_rest < 1e-6 and not grid),
             "counts": {str(d): cnt.get(str(d), 0) for d in range(10)}}
 
 
@@ -110,7 +141,9 @@ def heaping(series) -> dict:  # noqa: ANN001
             "share_multiple_of_10": round(share10, 3), "suspect": share5 > 0.6}
 
 
-_CHANGE = ("chg", "change", "diff", "delta", "pch", "gap", "growth", "dlog", "resid")
+_CHANGE = ("chg", "change", "diff", "delta", "pch", "gap", "growth", "dlog", "resid", "log")
+_COUNTS = {"count", "num", "number", "employees", "employment", "emp", "age", "price", "wage", "wages", "population", "pop", "hours", "n"}
+_SHARES = {"pct", "percent", "percentage", "share"}
 
 
 def impossible(df) -> list[dict]:  # noqa: ANN001
@@ -120,16 +153,16 @@ def impossible(df) -> list[dict]:  # noqa: ANN001
         if not _numeric(s):
             continue
         name = str(c).lower()
-        if any(k in name for k in _CHANGE) or (name.startswith("d") and len(name) > 2 and name[1:].isalpha()
-                                               and any(k in name[1:] for k in ("emp", "wage", "price", "pop"))):
-            continue  # changes and differences can be negative
+        words = set(re.findall(r"[a-z]+", re.sub(r"(?<=[a-z])(?=[A-Z])", " ", str(c)).lower()))  # lwage and cpop are not wage and pop
+        if any(k in name for k in _CHANGE) or len(re.findall(r"\d+", name)) > 1:
+            continue  # changes and differences (price71_82) can be negative
         mn, mx = s.min(), s.max()
-        if any(k in name for k in ("count", "num", "emp", "age", "price", "wage", "pop", "hours", "_n")) and mn < 0:
+        if words & _COUNTS and mn < 0:
             out.append({"column": str(c), "issue": f"negative values (min {mn})"})
-        if any(k in name for k in ("pct", "percent", "share", "rate")) and (mx > 100 or mn < 0):
+        if words & _SHARES and (mx > 100 or mn < 0):
             out.append({"column": str(c), "issue": f"outside [0, 100] (min {mn}, max {mx})"})
-        if "age" in name and mx > 120:
-            out.append({"column": str(c), "issue": f"age above 120 (max {mx})"})
+        if name in ("age", "age_years", "respondent_age", "years_old") and mx > 120:
+            out.append({"column": str(c), "issue": f"age above 120 (max {mx}), unless it is the age of a building"})
     return out
 
 
@@ -149,9 +182,18 @@ def carlisle(df, treatment: str, covariates: list[str]) -> dict:  # noqa: ANN001
             ps.append(float(stats.ttest_ind(a, b, equal_var=False).pvalue))
     if len(ps) < 4:
         return {"ran": False, "reason": "needs 4+ usable covariates"}
-    # Stouffer on 1 - p: very high combined z means balance better than chance allows
-    z = sum(stats.norm.isf(1 - p) for p in ps) / math.sqrt(len(ps))
-    p_too_good = float(stats.norm.sf(z))
+    # How balanced are other draws of the same lottery? Shuffling the labels keeps the ties between covariates, which
+    # a formula for independent tests would count as extra evidence.
+    both = df.loc[t.isin(groups), covariates].astype(float)
+    x = ((both - both.mean()) / both.std().replace(0, np.nan)).fillna(0).to_numpy()
+    arm = (t[t.isin(groups)] == groups[1]).to_numpy()
+    rng = np.random.default_rng(0)
+
+    def apart(a) -> float:  # noqa: ANN001
+        return float(((x[a].mean(axis=0) - x[~a].mean(axis=0)) ** 2).sum())
+
+    mine = apart(arm)
+    p_too_good = (1 + sum(apart(rng.permutation(arm)) <= mine for _ in range(4000))) / 4001
     return {"ran": True, "covariates": len(ps), "p_values": [round(p, 3) for p in ps],
             "p_too_balanced": round(p_too_good, 5), "suspect": p_too_good < 0.01}
 
@@ -161,19 +203,26 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
     cols = [c for c in (columns or list(df.columns)) if c in df.columns]
     flags: list[dict] = []
     dup = duplicates(df, id_cols)
-    if dup["near_duplicate_rows"] > max(5, 0.02 * dup["rows"], 4 * dup["near_pairs_expected_by_chance"]):
+    one_off, two_off = dup["pairs_one_answer_apart"], dup["pairs_two_answers_apart"]
+    if one_off and dup["near_duplicate_rows"] > max(5, 0.01 * dup["rows"], 4 * dup["near_pairs_expected_by_chance"]) \
+            and one_off > 2 * (two_off or 0):
         flags.append({"test": "near-duplicate-rows", "hint": "medium",
                       "issue": f"{dup['near_duplicate_rows']} rows match another row on every column but one",
                       "evidence": dup, "settle": "See which column differs: an outcome that moves one way between twins was edited."})
-    if dup["exact_duplicate_rows"] and dup["exact_duplicate_rows"] > 20 * dup["pairs_expected_by_chance"]:
-        flags.append({"test": "duplicate-rows", "hint": "high" if dup["exact_duplicate_rows"] > max(5, 0.01 * dup["rows"]) else "medium",
+    # Twins thin out at a steady rate from two answers apart to one to none, so the first two counts foretell the third.
+    foretold = (one_off or 0) ** 2 / max(two_off or 0, 1) / 2 if one_off is not None else dup["pairs_expected_by_chance"]
+    dup["exact_pairs_foretold"] = round(foretold, 2)
+    exact = dup["exact_pairs"]
+    if exact and exact <= dup["rows"] and exact > 20 * dup["pairs_expected_by_chance"] and exact > 7 * max(foretold, 0.2 if exact >= 5 else 0.05):
+        flags.append({"test": "duplicate-rows", "hint": "high" if dup["exact_duplicate_rows"] > max(8, 0.01 * dup["rows"]) else "medium",
                       "issue": f"{dup['exact_duplicate_rows']} rows are exact copies of another row (ids aside)",
                       "evidence": dup, "settle": "Print the twins with their ids and dates. Real panels repeat units, not whole rows."})
     per_col = {}
     digit_cols, benford_cols, heap_cols = [], [], []
+    twice = derived(df[cols])
     for c in cols:
         s = df[c]
-        if not _numeric(s):
+        if not _numeric(s) or c in twice or label_like(df, c):
             continue
         ld, bf, hp = last_digits(s), benford(s), heaping(s)
         per_col[str(c)] = {"last_digits": {k: v for k, v in ld.items() if k != "counts"},
