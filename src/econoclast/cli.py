@@ -274,7 +274,10 @@ def _print_event(case, ev: dict) -> None:  # noqa: ANN001
 
         console.print(f"\n[bold yellow]The Sicarius asks for your help:[/] {escape(ev.get('what', ''))}\n"
                       f"  {escape(ev.get('why', ''))}" + (f"\n  where: {ev.get('where')}" if ev.get("where") else ""))
-        ans = Prompt.ask("  Path or URL (blank = I can't)", default="")
+        try:
+            ans = Prompt.ask("  Path or URL (blank = I can't)", default="") if sys.stdin.isatty() else ""
+        except EOFError:
+            ans = ""
         if ans.strip():
             p = Path(ans.strip()).expanduser()
             if p.exists():
@@ -289,6 +292,8 @@ def _print_event(case, ev: dict) -> None:  # noqa: ANN001
                 case.answer_plea(ev["plea_id"], url=ans.strip())
         else:
             case.answer_plea(ev["plea_id"], declined=True)
+            if not sys.stdin.isatty():
+                console.print("  [dim]Nobody is at this terminal; the hunt goes on without it.[/]")
     elif k == "case.resumed":
         console.rule(f"[bold #c9a23a]Resumed[/] [dim]attempt {ev.get('attempt')} · {ev.get('reason')}[/]")
     elif k == "retry.wait":

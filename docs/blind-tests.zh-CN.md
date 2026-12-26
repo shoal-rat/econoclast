@@ -71,7 +71,7 @@ Claude Code 在这一轮也重查了三篇。两轮合计，它查了六篇，�
 |:--|:--|:--|
 | LaCour 与 Green，《科学》2014 | 有人[指出公开数据存在异常](https://www.scunning.com/files/gov51/readings/broockman_kalla_aronow_irregularities_2015.pdf)，[2015 年撤稿](https://doi.org/10.1126/science.aac6638)。LaCour 不同意撤稿。 | 造假，99% |
 | Wang、Cheng、Chiou 与 Kung，*Judgment and Decision Making* 2012 | 因数据有问题，[2013 年撤稿](https://journal.sjdm.org/11/101029/jdm101029.pdf)，疑点见 [Data Colada 第 1 篇](https://datacolada.org/1)。通讯作者[称](https://retractionwatch.com/?p=15597)一名已离职的助理没有保留问卷。 | 造假，96% |
-| Gino 与 Wiltermuth，*Psychological Science* 2014 | [2023 年撤稿](https://doi.org/10.1177/09567976231187595)，哈佛的调查委员会[认定存在学术不端](https://datacolada.org/storage_strong/Harvard-Report-on-Gino.pdf)。作者否认。 | 疑似造假，篡改数据的概率 80% |
+| Gino 与 Wiltermuth，*Psychological Science* 2014 | [2023 年撤稿](https://doi.org/10.1177/09567976231187595)，哈佛的调查委员会[认定存在学术不端](https://datacolada.org/storage_strong/Harvard-Report-on-Gino.pdf)。作者否认。 | 疑似造假，篡改数据的概率 80%；改进规则后重查，判为篡改操纵，把握 80% |
 | Heshmati 与 Tsionas，*Journal of Cleaner Production* 2023，没给数据 | [2024 年撤稿](https://doi.org/10.1016/j.jclepro.2024.142408)。数据的缺口是[用 Excel 填上的，论文没有说明](https://retractionwatch.com/2024/02/05/no-data-no-problem-undisclosed-tinkering-in-excel-behind-economics-paper/)。作者承认填补，否认有意造假。 | 疑似造假，篡改数据的概率 41% |
 | Sigirci 与 Wansink，*BMC Nutrition* 2015 | 因分析不可靠，[2017 年撤稿](https://doi.org/10.1186/s40795-017-0195-6)，期刊没有认定造假。作者不同意。 | 疑似造假，无意错误的概率 99% |
 

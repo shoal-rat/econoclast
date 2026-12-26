@@ -130,3 +130,20 @@ def test_code_in_every_language_is_audited(tmp_path):
     assert found == {("run.prg", "drop"), ("run.prg", "recode"), ("run.prg", "merge"), ("run.sps", "drop"),
                      ("run.sps", "recode"), ("run.sps", "weights"), ("run.sas", "drop"), ("run.sas", "merge"),
                      ("run.do", "drop"), ("run.do", "recode"), ("run.log", "drop")}
+
+
+def test_a_workbook_with_a_misspelt_layout_attribute_still_opens(tmp_path):
+    import zipfile
+
+    df = pd.DataFrame({"id": range(40), "y": [i / 4 for i in range(40)], "arm": ["a", "b"] * 20})
+    df.to_excel(tmp_path / "good.xlsx", index=False)
+    with zipfile.ZipFile(tmp_path / "good.xlsx") as src, zipfile.ZipFile(tmp_path / "odd.xlsx", "w") as dst:
+        for name in src.namelist():
+            body = src.read(name)
+            if name == "xl/worksheets/sheet1.xml":
+                assert b"<sheetPr>" in body
+                body = body.replace(b"<sheetPr>", b'<sheetPr synchVertical="1">')
+            dst.writestr(name, body)
+    with pytest.raises(TypeError):
+        pd.read_excel(tmp_path / "odd.xlsx")
+    pd.testing.assert_frame_equal(load_table(str(tmp_path / "odd.xlsx")), df)

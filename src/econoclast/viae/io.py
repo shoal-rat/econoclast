@@ -10,13 +10,35 @@ def _sheet(path: Path, wanted: str = ""):  # noqa: ANN202
     """The sheet somebody asked for, or the one that holds the data: a cover sheet often comes first."""
     import pandas as pd
 
-    book = pd.ExcelFile(path)
+    try:
+        book = pd.ExcelFile(path)
+        pd.read_excel(book, nrows=0)
+    except TypeError:
+        book = pd.ExcelFile(_without_layout(path))
     if wanted:
         return pd.read_excel(book, sheet_name=wanted)
     first = pd.read_excel(book, sheet_name=0)
     if len(book.sheet_names) == 1 or len(first) >= 30 and first.shape[1] >= 3:
         return first
     return max((pd.read_excel(book, sheet_name=name) for name in book.sheet_names[:30]), key=lambda d: d.shape[0] * d.shape[1])
+
+
+def _without_layout(path: Path):  # noqa: ANN202
+    """The workbook without its sheets' layout settings: one misspelt attribute there stops openpyxl from opening it."""
+    import io
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(path) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        for name in src.namelist():
+            body = src.read(name)
+            if name.startswith("xl/worksheets/") and name.endswith(".xml"):
+                head, tag, rows = body.partition(b"<sheetData")
+                head = re.sub(rb"<(sheetPr|sheetViews|sheetFormatPr)\b(?:[^>]*/>|.*?</\1>)", b"", head, flags=re.S)
+                body = head + tag + rows
+            dst.writestr(name, body)
+    out.seek(0)
+    return out
 
 
 def _r_series(obj, attrs):  # noqa: ANN001, ANN202

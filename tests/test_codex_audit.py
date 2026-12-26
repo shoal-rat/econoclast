@@ -241,3 +241,21 @@ def test_a_hunt_kept_offline_never_goes_to_claude():
 
     result = CliRunner().invoke(app, ["hunt", "paper", "--backend", "claude", "--no-research"])
     assert result.exit_code == 2 and "needs Codex" in result.output
+
+
+@pytest.mark.parametrize("terminal", [False, True])
+def test_a_plea_with_nobody_to_answer_is_declined_and_the_hunt_goes_on(monkeypatch, tmp_path, terminal):
+    import io
+
+    from econoclast import cli
+
+    class Closed(io.StringIO):
+        def isatty(self):
+            return terminal
+
+    monkeypatch.setenv("ECONOCLAST_HOME", str(tmp_path))
+    monkeypatch.setattr("sys.stdin", Closed(""))
+    case = Case.create(paper="paper.pdf")
+    cli._print_event(case, {"kind": "plea", "plea_id": "ab12", "what": "the data", "why": "a login"})
+    answer = [e for e in case.events() if e["kind"] == "plea.answered"][-1]
+    assert answer["declined"] is True and case.offering_path("ab12").exists()
