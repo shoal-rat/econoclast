@@ -11,16 +11,39 @@ All notable changes to Econoclast are documented here. Format follows
 - Inspect figures and bounded statistics without access to individual records. Trace changes
   across editions, evaluate competing explanations and quantify sensitivity to assumptions.
 - Compare a public survey calculation with Card and Krueger (1994) using the
-  [worked example](README.md#a-replication-in-numbers).
+  [worked example](docs/worked-example.md).
 - On macOS, prepare Python packages for one case and run selected submissions and data
   conversions offline in an isolated working copy.
+- **A fraud ruling on every paper.** The verdict says fabricated, manipulated, suspicious or clean, and gives a
+  probability for data made up, tampered with, hidden or hand-picked, taken from others, and for an honest mistake.
+- **The forger's playbook.** The agent first plans how it would have faked the paper, then counters each move. New
+  orders for papers without data, for telling a slip from a lie, for hand-picked samples and for borrowed work.
+- **Data tampering screens** (`forensics_data`): copied blocks, copies with noise added, noise on round numbers, shifted
+  copies, moved rows, linked columns, generated data, holes in the ids and Excel's calculation chain, each with the effect
+  with and without the suspicious rows.
+- **`table_forensics`** tests a printed table with no data at all, **`match_source`** finds numbers, sentences and columns
+  taken from another paper or dataset, and **`audit_selection`** puts the omitted countries, years or firms back in.
+- **An academic PDF for every hunt** (`tabula.pdf`): abstract, claim, methods, each probability with the reason for it,
+  findings with their evidence, re-estimated tables, limitations and references, in the case's language. The app, the
+  command line, the batch index and MCP sessions all lead to it.
+- Every probability in a verdict now carries its reason, in the PDF, the HTML report and the app.
+- `tools/dev/forgery_trials.py` plants each forgery in 100 synthetic datasets and counts what the screens catch.
+  `tools/dev/demo_case.py` builds the sample report from an invented paper.
+- **Econoclast over MCP.** `open_case` gives your own Claude Code or Codex session the full standing orders, one case per
+  paper, and the app shows each case live.
 
 ### Changed
+- The checks that refused, demoted or blanked findings are gone. A quote or artifact that cannot be found lowers a
+  wound's weight; the agent's judgment goes into the report either way.
+- A machine with only Claude Code installed now hunts with it by default. `--backend claude --no-research` stops with
+  an explanation, since only Codex can keep a hunt offline.
+- Both READMEs are rewritten for people who hunt academic fraud with their own tokens.
+- A deep wound that names fabrication, alteration or copying brings the score to at least 80.
+- Max research audits keep the browser, the shell, the workshop, your MCP servers and every arsenal tool, and a resumed
+  Codex session always receives the current orders.
 - New standard audits request GPT-6.3-Astra Max with web research and downloads enabled.
   Select `--no-research` for a supplied-materials review or `batch --screen` for local checks
   without a model. Existing queues retain their settings.
-- Reports separate fragility, findings about conduct and responsibility. They record paths
-  and file sizes and do not detect later replacement of the original files.
 
 ## [2.1.0] - 2026-10-03 · Resume
 

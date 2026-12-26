@@ -72,7 +72,7 @@ def test_max_profile_keeps_case_mode_on_resume(tmp_path):
         assert not any("fabrica_run" in s or "playwright" in s for s in cmd)
         assert "--dangerously-bypass-approvals-and-sandbox" not in cmd
         assert "--add-dir" not in cmd
-        assert "review_claim" in prompt
+        assert "pronounce_verdict" in prompt
     assert config.model == "" and config.backend_args == ["-m", "wrong"]
     with pytest.raises(ValueError):
         batch.create(inputs, tmp_path, screen=True, **options)

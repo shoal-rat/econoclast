@@ -16,16 +16,21 @@ for fabrication and spin, re-runs it across every defensible specification, and 
   data forensics; `fabrica/` the shared quant venv; `app/` the window, the bridge `Api`, and `web/` (stage,
   director, UI; buildless ES modules).
 - `tools/art/` regenerates the mosaic art with Codex (`gen_art.py`) and packs it (`build_art.py`);
-  `tools/dev/rehearsal.py` plays a scripted hunt without an agent for stage work.
+  `tools/dev/rehearsal.py` plays a scripted hunt without an agent for stage work, `demo_case.py --media` rebuilds the
+  README's sample report and `forgery_trials.py` its detection table.
 - `tools/macos/build.py` builds the self-contained Econoclast.app (bundled standalone CPython, embedding C
   launcher, ad-hoc signature) and its DMG; `--install` installs it into /Applications. The bundle is signed:
   nothing may write into it at runtime (the launcher sets PYTHONDONTWRITEBYTECODE; .pyc are prebuilt).
 
 ## Rules for changes
 
-- Wounds stay grounded: text wounds quote the paper (checked by `verify_quote`), computation wounds cite
-  artifacts that exist. State independently established conduct directly in private findings.
-  Distinguish a tested lead from a confirmed act and ground attribution separately.
+- The agent judges and the arsenal records. Checks flag and weigh (a quote that is not in the paper, a missing
+  artifact); they never refuse a wound, demote an accusation or blank a verdict. Do not add gates.
+- Every verdict answers "is this paper faked?" with a probability for each kind of fraud and for an honest mistake
+  (`world.FRAUD_KINDS`). Most economics papers have no public data: that is the normal case, not an excuse.
+- Every hunt leaves an academic PDF (`case/report_pdf.py`), and every probability in it has its reason (`fraud_reasons`).
+- Network access is on by default in every mode except `--no-research` and `--screen`.
+- Everything works through both doors: the desktop app and an MCP session (`open_case`). Test both.
 - New statistical screens and estimators need known-answer tests on synthetic data with a known truth, and a
   false-positive check on realistic honest data.
 - The doctrine is written as positive, opinionated rules for the agent, not lists of prohibitions.

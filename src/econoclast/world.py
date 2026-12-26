@@ -162,11 +162,11 @@ BLADES: tuple[Blade, ...] = (
 
 BANDS: tuple[Band, ...] = (
     Band(15, "stat", "Imperator stat", "The Emperor stands", "皇帝屹立",
-         "Low measured fragility within the completed checks. Review any separate conduct findings.",
-         "在已做检查中，主张脆弱度低。另见具体行为判定。", "defiant"),
+         "No material wound. The headline result held against every blade.",
+         "没有实质伤口。核心结论顶住了每一刃。", "defiant"),
     Band(35, "laesus", "Laesus", "Grazed", "擦伤",
-         "Review the affected estimates and the limits of the checks.",
-         "请核对受影响的估计、证据及审查范围。", "idle"),
+         "Small cuts. The headline result is probably safe.",
+         "几道小口子，核心结论大概率无恙。", "idle"),
     Band(60, "vulneratus", "Vulneratus", "Wounded", "负伤",
          "Real wounds. The result may not survive a hostile referee.",
          "伤口是真的，结论未必扛得住严苛的审稿人。", "wounded"),
@@ -191,14 +191,30 @@ class Seal:
 # The decree's seal: the integrity of the paper, judged apart from how fragile its result is.
 SEALS: tuple[Seal, ...] = (
     Seal("integrum", "Sigillum integrum", "Seal intact", "封印完好",
-         "No qualifying flag among the completed checks. See gaps in the audit.",
-         "已完成的检查未发现达到标准的异常。请参阅未核实事项。"),
+         "No sign of fabricated numbers, rewritten versions, undisclosed data steps or spin.",
+         "没有发现编造的数字、被改写的版本、未披露的数据操作或粉饰。"),
     Seal("dubium", "Sigillum dubium", "Seal questioned", "封印存疑",
-         "Check the specific evidence, leading mechanism and decisive next test for each finding.",
-         "逐项查看证据、最可能的成因和可改变判断的检验。"),
+         "Traces of tampering or spin. The stamped wounds below say where.",
+         "有篡改或粉饰的痕迹，具体位置见下方盖章的伤口。"),
     Seal("fractum", "Sigillum fractum", "Seal broken", "封印破损",
-         "A serious issue affects the evidence. Read the separate assessment of its cause.",
-         "重大问题影响证据可信度。成因须参阅独立的机制分析。"),
+         "Numbers that cannot be true, or data and versions bent toward the conclusion.",
+         "出现了不可能成立的数字，或者数据与版本被朝着结论的方向掰弯。"),
+)
+
+
+@dataclass(frozen=True)
+class Ruling:
+    key: str
+    en: str
+    zh: str
+
+
+# The Sicarius's answer to "is this paper faked?", worst first. The doubt lives in its confidence figure.
+RULINGS: tuple[Ruling, ...] = (
+    Ruling("fabricated", "Fabricated", "造假"),
+    Ruling("manipulated", "Manipulated", "篡改操纵"),
+    Ruling("suspicious", "Suspected fraud", "疑似造假"),
+    Ruling("clean", "No fraud found", "未见造假"),
 )
 INTEGRITY_BLADES = ("abacus", "falsum", "speculum", "palimpsestus", "fucus")
 
@@ -207,6 +223,53 @@ SEVERITY_WEIGHT = {"info": 0.0, "low": 1.0, "medium": 2.5, "high": 5.0, "critica
 SEVERITY_LATIN = {"info": "Nota", "low": "Scalpsit", "medium": "Secuit", "high": "Transfixit",
                   "critical": "Iugulavit"}
 
+# The ways a paper goes wrong. Every verdict gives each its own probability: they can coexist, so they need not
+# add up to one. The last is the innocent one, and telling it apart from the rest is the whole job.
+FRAUD_KINDS: tuple[Ruling, ...] = (
+    Ruling("fabrication", "Data or results made up", "凭空编造"),
+    Ruling("alteration", "Data, images or code tampered with", "篡改数据"),
+    Ruling("omission", "Results hidden or samples hand-picked", "隐瞒或挑选结果"),
+    Ruling("copying", "Data or text taken from others", "抄袭或挪用"),
+    Ruling("error", "Honest mistake", "无意错误"),
+)
+
+# What each fraud screen looks for, by the code it carries in the record.
+SCREENS: dict[str, tuple[str, str]] = {
+    "benford": ("first digits", "首位数字"),
+    "caliper-p": ("p-values bunched at a threshold", "p 值扎堆"),
+    "caliper-t": ("t-statistics bunched at a threshold", "t 值扎堆"),
+    "carlisle": ("arms too balanced", "平衡得过头"),
+    "too-balanced": ("arms too balanced", "平衡得过头"),
+    "duplicate-rows": ("duplicate rows", "重复行"),
+    "near-duplicate-rows": ("near duplicate rows", "近似重复行"),
+    "near-duplicate-interviews": ("near-identical interviews", "雷同问卷"),
+    "excess-success": ("too many successes", "成功率过高"),
+    "too-consistent": ("estimates agree too well", "估计过于一致"),
+    "similar-spreads": ("spreads too alike", "离散程度过于相似"),
+    "group-counts": ("group counts do not add up", "分组人数对不上"),
+    "pooled-mean": ("groups do not pool to the mean", "合并均值对不上"),
+    "pooled-sd": ("groups do not pool to the SD", "合并标准差对不上"),
+    "sums": ("parts do not add up", "加总对不上"),
+    "heaping": ("heaping", "数字堆积"),
+    "impossible-percentage": ("impossible percentage", "不可能的百分比"),
+    "impossible-values": ("impossible values", "不可能的取值"),
+    "last-digits": ("last digits", "末位数字"),
+    "terminal-digits": ("terminal digits", "末位数字"),
+    "p-curve": ("p-curve", "p 值曲线"),
+    "repeated-estimates": ("repeated estimates", "重复的估计值"),
+    "copied-blocks": ("copied blocks", "整段复制"),
+    "noisy-copies": ("copies with noise added", "复制后加噪声"),
+    "shifted-copies": ("copies with the outcome shifted", "复制后平移结果"),
+    "generated": ("looks computer-generated", "像随机数生成"),
+    "linked-columns": ("columns made from other columns", "由另一列推出"),
+    "noise-on-a-grid": ("noise added to round numbers", "整数上加噪声"),
+    "out-of-sequence": ("rows out of sequence", "行被挪动"),
+    "moved-rows": ("rows moved in the workbook", "行被挪动"),
+    "ids": ("ids missing or repeated", "编号有缺口或重复"),
+}
+
+RULING_KEYS = tuple(r.key for r in RULINGS)
+FRAUD_KEYS = tuple(k.key for k in FRAUD_KINDS)
 STATION_KEYS = tuple(s.key for s in STATIONS)
 BLADE_KEYS = tuple(b.key for b in BLADES)
 
@@ -237,6 +300,8 @@ def as_dict() -> dict:
         "blades": [asdict(b) for b in BLADES],
         "bands": [asdict(b) for b in BANDS],
         "seals": [asdict(x) for x in SEALS],
+        "fraud_kinds": [asdict(k) for k in FRAUD_KINDS],
+        "screens": SCREENS,
         "integrity_blades": list(INTEGRITY_BLADES),
         "severities": list(SEVERITIES),
         "severity_weight": SEVERITY_WEIGHT,

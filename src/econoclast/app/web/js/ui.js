@@ -1,27 +1,34 @@
 // The chrome around the wall: the procession frieze, the chronicle, the HUD and the plea.
 
 import { api, isNative } from "./bridge.js";
-import { Director, escapeHtml, fragility } from "./director.js";
-import { attemptLabel, bandFor, bandText, blurb, bladeName, getLang, getWorld, regionLabel, stationName, t } from "./i18n.js";
+import { Director, escapeHtml } from "./director.js";
+import { screenName, attemptLabel, bandFor, bandText, blurb, bladeName, getLang, getWorld, regionLabel, stationName, t } from "./i18n.js";
 
 const getLangText = (x) => (getLang() === "zh" ? x.zh : x.en);
 
-// Only a completed, sufficiently supported assessment has a verdict band.
+// A finished verdict has a score and a band; a report written on the way has neither yet.
 export function scoreView(f = {}, audit = {}) {
-  const provisional = audit?.provisional || audit?.withdrawn;
-  const score = !provisional && Number.isFinite(f?.score) && !(f.limited && f.score === 0) ? f.score : null;
-  const band = score !== null && !f.limited ? bandFor(score) : null;
-  const label = audit?.withdrawn ? t("withdrawn_verdict") : audit?.provisional ? t("provisional")
-    : band ? bandText(band) : t("limited_evidence");
+  const pending = audit?.provisional || audit?.withdrawn;
+  const score = !pending && Number.isFinite(f?.score) ? f.score : null;
+  const band = score !== null ? bandFor(score) : null;
+  const label = audit?.withdrawn ? t("withdrawn_verdict") : audit?.provisional ? t("provisional") : band ? bandText(band) : "";
   return { score, band, label };
 }
 
+// "Fabricated · 85%": the Sicarius's answer to whether the paper is faked.
+export function rulingText(r) {
+  if (!r?.call) return "";
+  return getLangText(r) + (Number.isFinite(r.confidence) ? ` · ${Math.round(r.confidence * 100)}%` : "");
+}
+
+const PROVEN = ["fabrication", "alteration", "omission", "copying", "manipulation"];
 // The seal follows the integrity blades exactly as the engine's score does.
 export function sealFor(wounds) {
   const w = getWorld();
   const blades = (w && w.integrity_blades) || [];
-  const integ = wounds.filter((x) => blades.includes(x.blade) && !["insufficient_evidence", "reasonable_dispute"].includes(x.data?.classification));
-  if (integ.some((x) => ["high", "critical"].includes(x.severity) && (x.effective_confidence ?? x.confidence) >= 0.6)) return "fractum";
+  const integ = wounds.filter((x) => blades.includes(x.blade) || x.conduct);
+  const sure = (x) => (x.effective_confidence ?? x.confidence) >= 0.6;
+  if (integ.some((x) => sure(x) && (["high", "critical"].includes(x.severity) || PROVEN.includes(x.conduct)))) return "fractum";
   if (integ.some((x) => x.severity !== "info")) return "dubium";
   return "integrum";
 }
@@ -58,12 +65,6 @@ export class ReviewDirector extends Director {
   async wound(ev, instant) {
     const w = ev.wound;
     if (w.id) this.wounds = this.wounds.filter((old) => old.id !== w.id);
-    if (w.data?.classification === "insufficient_evidence") {
-      this.score = fragility(this.wounds);
-      this.ui.hud(this.wounds, this.parries, this.score);
-      this.ui.seal(this.wounds);
-      return;
-    }
     return super.wound(ev, instant);
   }
 
@@ -77,7 +78,7 @@ export class ReviewDirector extends Director {
     this.ui.seal(this.wounds, {});
     if (this.station !== "curia") await this.enter("curia", "", instant);
     this.st.pose("sen1", "old_libra", { dissolve: !instant });
-    this.ui.medallion({ score, limited: true, label }, instant);
+    this.ui.medallion({ score, label }, instant);
   }
 }
 
@@ -184,14 +185,21 @@ export class Chronicle {
       this.li("c-card info", `<div class="k">Mille Viae</div><div class="t">${s.n_specs_run} ${t("roads")} · ${Math.round((s.share_significant_expected_sign || 0) * 100)}% ${t("sig_share")}</div>`);
     } else if (k === "intel" && ev.about === "claim_review") {
       this.li("c-card info", "<div class=k>" + (getLang() === "zh" ? "主张复核" : "Claim review") +
-        "</div><div class=t>" + escapeHtml(ev.review.reconciliation) + "</div>");
+        "</div><div class=t>" + escapeHtml(ev.review.reconciliation || ev.review.claim || "") + "</div>");
     } else if (k === "intel" && ev.about === "field") {
       this.li("c-card info", `<div class="k">Forum · ${t("field_brief")}</div><div class="t">${escapeHtml(ev.field || "")}</div>
         <q>${escapeHtml(ev.setting || "")}</q>`);
+    } else if (k === "intel" && ev.about === "match") {
+      this.li("c-card info", `<div class="k">Falsum · ${t("match_check")}</div><div class="t">${escapeHtml(ev.source)}: ${ev.hits
+        ? `${ev.hits} ${t("match_hits")}` : t("match_none")}</div>`);
+    } else if (k === "intel" && ev.about === "selection") {
+      this.li("c-card info", `<div class="k">Canistrum · ${t("selection_check")}</div><div class="t">${ev.used} / ${ev.available} · ${
+        ev.suspect ? t("selection_picked") : t("selection_fair")}${Number.isFinite(ev.share) ? ` (${ev.share ? `${(ev.share * 100).toFixed(1)}%` : "<0.1%"})` : ""}</div>`);
     } else if (k === "intel" && ["forensics", "versions", "code"].includes(ev.about)) {
-      const head = ev.about === "forensics" ? `Falsum · ${ev.scope === "data" ? t("data_screen") : t("paper_screen")}`
+      const scope = { data: "data_screen", table: "table_screen" }[ev.scope] || "paper_screen";
+      const head = ev.about === "forensics" ? `Falsum · ${t(scope)}${ev.scope === "table" ? " · " + escapeHtml(ev.file || "") : ""}`
         : ev.about === "versions" ? `Palimpsestus · ${escapeHtml(ev.earlier)} → ${escapeHtml(ev.later)}` : `Codex · ${t("code_audit")}`;
-      const body = ev.about === "forensics" ? `${ev.n_flags} ${t("flags")}${(ev.tests || []).length ? ": " + escapeHtml(ev.tests.join(", ")) : ""}`
+      const body = ev.about === "forensics" ? `${ev.n_flags} ${t("flags")}${(ev.tests || []).length ? ": " + escapeHtml(ev.tests.map(screenName).join(getLang() === "zh" ? "、" : ", ")) : ""}`
         : ev.about === "versions" ? `${ev.rewritten} ${t("rewritten")} · ${ev.removed} ${t("removed")} · ${ev.added} ${t("added")}`
           : `${ev.n_steps} ${t("data_steps")} · ${ev.n_files} ${t("files")}`;
       this.li("c-card info", `<div class="k">${head}</div><div class="t">${body}</div>`);
@@ -331,7 +339,9 @@ export function medallion(stage, f, instant) {
   const sl = b && ((getWorld() || {}).seals || []).find((x) => x.key === sealKey);
   el.innerHTML = `<div><div class="score">${score === null ? "—" : Math.round(score)}</div><div class="latin">${b ? b.latin : t("fragility")}</div>
     <div class="tr">${escapeHtml(f.label || label)}</div>
-    ${sl ? `<div class="seal-line ${sealKey}">${escapeHtml(sl.latin)} · ${escapeHtml(getLangText(sl))}</div>` : ""}</div>`;
+    ${f.ruling?.call ? `<div class="seal-line ${f.ruling.call === "clean" ? "integrum" : f.ruling.call === "suspicious" ? "dubium" : "fractum"}">${
+      escapeHtml(rulingText(f.ruling))}</div>`
+      : sl ? `<div class="seal-line ${sealKey}">${escapeHtml(sl.latin)} · ${escapeHtml(getLangText(sl))}</div>` : ""}</div>`;
   stage.ov.querySelectorAll(".medallion").forEach((x) => x.remove());
   stage.ov.appendChild(el);
   if (!instant) setTimeout(() => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1200, fill: "forwards" }), 14000);

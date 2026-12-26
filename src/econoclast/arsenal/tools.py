@@ -17,13 +17,13 @@ from pathlib import Path
 from typing import Any
 
 from econoclast.arsenal.guidance import GUIDES, focus_checks, station_orders, target_checks
-from econoclast.case.audit import adjudicate, claim_review, close_audit, current_parries, inquiry
+from econoclast.case.audit import CLASSES, claim_review, close_audit, inquiry
 from econoclast.case.grounding import artifact_ref, check_quote, paper_version
 from econoclast.case.models import Parry, Wound
-from econoclast.case.score import compute_fragility
+from econoclast.case.score import compute_fragility, read_odds, rule
 from econoclast.case.store import Case
 from econoclast.log import get_logger
-from econoclast.world import BLADE_KEYS, STATION_KEYS, blade
+from econoclast.world import BLADE_KEYS, FRAUD_KEYS, RULING_KEYS, STATION_KEYS, blade
 
 log = get_logger("arsenal")
 
@@ -60,13 +60,12 @@ class Arsenal:
             return {"error": f"unknown station {station!r}; use one of {', '.join(STATION_KEYS)}"}
         meta = self.case.meta()
         checks = focus_checks(focus)
-        if focus.strip() and not checks:
-            return {"error": "Choose a focus or leave it empty", "topics": list(GUIDES)}
         self.case.emit("station", station=station, note=note[:400], focus=list(checks))
         self.case.update_meta(station=station)
-        local = bool(meta.get("astra_max") or meta.get("case_materials_only")
-                     or os.environ.get("ECONOCLAST_CASE_MATERIALS") == "1")
-        return {"station": station, "orders": station_orders(station, local, meta.get("research", False)), "checks": checks}
+        local = os.environ.get("ECONOCLAST_CASE_MATERIALS") == "1" or bool(
+            meta.get("case_materials_only") or (meta.get("astra_max") and not meta.get("research")))
+        return {"station": station, "orders": station_orders(station, local), "checks": checks,
+                **({"topics": list(GUIDES)} if focus.strip() and not checks else {})}
 
     # ------------------------------------------------------------ classis
     def fetch_paper(self, url_or_doi: str) -> dict[str, Any]:
@@ -132,7 +131,7 @@ class Arsenal:
             "sample_statistics": [c.short() for c in paper.claims[:3 if compact else 25]],
             "data_links_in_text": links[:2] if compact else links,
             "hidden_instructions_found": injections,
-            "next": "Use mark_target for the claim, design and decisive test.",
+            "next": "Read paper/paper.txt, then mark_target the headline claim and the number it rests on.",
         }
 
     def paper_section(self, index: int) -> dict[str, Any]:
@@ -151,8 +150,6 @@ class Arsenal:
         if not claim.strip():
             return {"error": "Specify a testable claim"}
         checks = focus_checks(focus, design, estimator)
-        if focus.strip() and not checks:
-            return {"error": "Choose a focus or leave it empty", "topics": list(GUIDES)}
         if paper_title.strip():
             self.case.update_meta(title=paper_title.strip()[:300])
         tgt = {k: v for k, v in {
@@ -201,7 +198,8 @@ class Arsenal:
         self.case.emit("intel", about="abacus", n_checked=len(paper.claims), n_flags=len(flags))
         return {"checked": len(paper.claims), "table_checks": len(identities), "flags": flags[:40],
                 "artifact": "out/abacus.json",
-                "next": "Recalculate the flagged entries."}
+                "next": "Recompute each flagged cell from the printed table. A number that cannot exist is an abacus "
+                        "wound. Several bent the same way point to falsum."}
 
     # ----------------------------------------------------- integrity (falsum, fucus, palimpsestus)
     def forensics_paper(self) -> dict[str, Any]:
@@ -218,11 +216,13 @@ class Arsenal:
                        tests=[f["test"] for f in res["flags"]],
                        abstract_missing=len(res["abstract_numbers"]["not_in_body"]))
         res["artifact"] = "out/forensics_paper.json"
-        res["next"] = "Test fabrication, suppressed results, selection and rounding."
+        res["next"] = ("Go to the table behind each flag. Ask who gains from the number as printed and what an honest "
+                       "table would show, then record falsum or fucus.")
         return res
 
     def forensics_data(self, path: str, treatment: str = "", covariates: list[str] | None = None,
-                       id_columns: list[str] | None = None, columns: list[str] | None = None) -> dict[str, Any]:
+                       id_columns: list[str] | None = None, columns: list[str] | None = None,
+                       outcome: str = "") -> dict[str, Any]:
         from econoclast.viae.forensics import scan
         from econoclast.viae.io import load_table
 
@@ -233,12 +233,90 @@ class Arsenal:
             return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
         res = scan(df, treatment=treatment, covariates=covariates or [], id_cols=id_columns or [],
                    columns=columns)
+        from econoclast.viae.tampering import scan as tampering
+
+        found = tampering(df, treatment=treatment, outcome=outcome, id_cols=id_columns or [], path=p)
+        weight = {"high": 0, "medium": 1, "low": 2}
+        res["flags"] = sorted([*found["flags"], *res["flags"]], key=lambda f: weight.get(f["hint"], 3))
+        res["workbook"] = found["workbook"]
         name = f"forensics_data_{p.stem}.json"
         self._save(name, res)
         self.case.emit("intel", about="forensics", scope="data", file=self._rel(p), n_flags=len(res["flags"]),
                        tests=[f["test"] for f in res["flags"]])
         res["artifact"] = f"out/{name}"
-        res["next"] = "Date the changes and quantify their effect."
+        res["next"] = ("Open the rows behind every flag. Rerun the headline estimate without them: when the result "
+                       "lives in those rows, that is falsum, and you name the act.")
+        return res
+
+    def table_forensics(self, locator: str, **cells: Any) -> dict[str, Any]:
+        """No data needed: whether the printed cells can all be true, and whether chance would print them."""
+        from econoclast.tesserae.ledger import check
+
+        res = {"locator": locator, "cells": {k: v for k, v in cells.items() if v}, **check(**cells)}
+        if not res["ran"]:
+            return {"error": "Give at least one set of cells: percentages, totals, groups with pooled, balance_rows or "
+                             "independent_estimates."}
+        n = len(list(self.case.path("out").glob("ledger_*.json"))) + 1
+        res["artifact"] = f"out/ledger_{n:02d}.json"
+        self._save(f"ledger_{n:02d}.json", res)
+        self.case.emit("intel", about="forensics", scope="table", file=locator, n_flags=len(res["flags"]),
+                       tests=[f["test"] for f in res["flags"]])
+        res["next"] = ("Find who gains from each impossible cell. One stray slip is an error; several that all help the "
+                       "headline are the forger's hand." if res["flags"] else
+                       "These cells hold. Try the next table, then hold its numbers against official statistics.")
+        return res
+
+    def match_source(self, path: str, other: str, other_label: str = "") -> dict[str, Any]:
+        """Whether this paper, or its data, was taken from another source."""
+        from econoclast.tesserae import matching
+
+        a, b = self._resolve(path), self._resolve(other)
+        papers = {".pdf", ".tex", ".html", ".htm", ".md"}
+        plain = {p for p in (a, b) if p.suffix.lower() == ".txt"}
+        try:
+            if a.suffix.lower() in papers or b.suffix.lower() in papers or plain == {a, b}:
+                res = matching.texts(*(_load(str(p)).text if p.suffix.lower() in papers - {".md"}
+                                       else p.read_text(encoding="utf-8", errors="replace") for p in (a, b)))
+            else:
+                from econoclast.viae.io import load_table
+
+                res = matching.tables(load_table(str(a)), load_table(str(b)))
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
+        label = other_label or b.name
+        n = len(list(self.case.path("out").glob("match_*.json"))) + 1
+        res = {"path": self._rel(a), "other": label, **res, "artifact": f"out/match_{n:02d}.json"}
+        self._save(f"match_{n:02d}.json", res)
+        self.case.emit("intel", about="match", source=label, hits=res["hits"], what=res["kind"])
+        res["next"] = ("Read the matches side by side. Same authors or a cited source can explain them; a source the paper "
+                       "never names cannot. That is falsum with act_status copying." if res["hits"] else
+                       "Nothing shared with this one. Search the paper's rarest numbers and phrases for the next candidate.")
+        return res
+
+    def audit_selection(self, path: str, unit: str, used: list[str], outcome: str, treatment: str,
+                        controls: list[str] | None = None, time: str = "", unit_effects: bool = False,
+                        time_effects: bool = False, claimed_sign: int = 0) -> dict[str, Any]:
+        """Put the countries, years or firms the authors left out back in."""
+        from econoclast.viae.io import load_table
+        from econoclast.viae.selection import audit_selection
+
+        p = self._resolve(path)
+        try:
+            res = audit_selection(load_table(str(p)), unit, used, outcome, treatment, controls, time, unit_effects,
+                                  time_effects, claimed_sign)
+        except Exception as exc:  # noqa: BLE001
+            return {"ran": False, "reason": f"{type(exc).__name__}: {exc}"}
+        if not res["ran"]:
+            return res
+        self._save("selection.json", res)
+        self.case.emit("intel", about="selection", unit=unit, used=res["used"]["units"],
+                       available=res["everything_available"]["units"], suspect=res["suspect"],
+                       share=res["share_of_random_samples_at_least_as_favourable"],
+                       estimates={k: res[k] for k in ("used", "everything_available", "left_out") if res[k]})
+        res["artifact"] = "out/selection.json"
+        res["next"] = ("Read what the paper says about each unit it left out. No reason given, and the result needs them "
+                       "gone: canistrum, act_status omission, with the re-estimate as the artifact." if res["suspect"] else
+                       "The choice of sample does not carry the result. Try the years, then the variables.")
         return res
 
     def compare_versions(self, earlier: str, later: str, earlier_label: str = "earlier",
@@ -263,7 +341,8 @@ class Arsenal:
                        rewritten=len(res["rewritten"]), removed=len(res["removed"]), added=len(res["added"]),
                        estimates_changed=len(res["estimates_only_in_old"]))
         res["artifact"] = "out/versions.json"
-        res["next"] = "Compare outcomes, exclusions, nulls and rewritten hypotheses."
+        res["next"] = ("Look for the switch that made the headline: a new primary outcome, a vanished null, a new "
+                       "sample cut, a hypothesis that arrived after the result. Record palimpsestus.")
         return res
 
     def audit_code(self, folder: str = "data") -> dict[str, Any]:
@@ -274,7 +353,8 @@ class Arsenal:
         self.case.emit("intel", about="code", n_files=res["n_files"], n_steps=len(res["steps"]),
                        by_kind=res["by_kind"])
         res["artifact"] = "out/code_audit.json"
-        res["next"] = "Measure how each filter or recode changes the result."
+        res["next"] = ("Rerun the headline without each step the paper never mentions. A silent step that carries the "
+                       "result is a speculum wound quoting the code line.")
         return res
 
     def _save(self, name: str, obj: Any) -> None:
@@ -305,7 +385,8 @@ class Arsenal:
         return {"checked": len(checks),
                 "unresolved": [{"reference": c.text[:300], "best_match": c.matched_title, "score": c.score,
                                 "reason": c.reason} for c in bad[:25]],
-                "note": "Unresolved is not fabricated: books and working papers often lack DOIs."}
+                "next": "Search each unresolved title. A reference that exists nowhere was invented: that is falsum. "
+                        "For the ones that exist, check that they say what the paper claims."}
 
     # -------------------------------------------------------------- forum
     def field_notes(self, field: str, setting: str, actors: list[str] | None = None,
@@ -383,7 +464,7 @@ class Arsenal:
         except Exception as exc:  # noqa: BLE001
             self.case.emit("acquired", what="data", ok=False, url=url, note=str(exc)[:300])
             return {"ok": False, "message": f"{type(exc).__name__}: {exc}",
-                    "next": "Use a lawful open copy or request authorized input."}
+                    "next": "Try the browser, curl with cookies, the authors' pages, or another repository."}
         tables = tabular_files(files)
         bundle = self._rel(dest)
         self.case.emit("acquired", what="data", ok=True, url=url, n_files=len(files), bundle=bundle,
@@ -480,13 +561,7 @@ class Arsenal:
         numbers = (paper_value, reproduced_value, paper_se, reproduced_se, tolerance)
         if any(v is not None and not math.isfinite(v) for v in numbers) or min(paper_se or 0, reproduced_se or 0, tolerance or 0) < 0:
             return {"error": "Use finite values, nonnegative SEs and absolute tolerance."}
-        files = [f for f in [script, *(inputs or []), output] if f]
-        try:
-            manifest = [artifact_ref(self.case.root, f) for f in files]
-        except ValueError as exc:
-            return {"error": str(exc)}
-        if len({r["path"] for r in manifest}) < len(files):
-            return {"error": "Use distinct script, input and output files"}
+        manifest, missing = self._evidence([f for f in [script, *(inputs or []), output] if f])
         gap = reproduced_value - paper_value
         rel = abs(gap / paper_value) if paper_value else None
         same_sign = (paper_value > 0) == (reproduced_value > 0) and (paper_value < 0) == (reproduced_value < 0)
@@ -498,12 +573,9 @@ class Arsenal:
             verdict = "close"
         else:
             verdict = "mismatch"
-        events = self.case.events()
-        if self.case.meta().get("audit_protocol") == "adaptive_v1":
-            cutoff = max((e["seq"] for e in events if e.get("about") in ("paper", "target")), default=-1)
-            events = [e for e in events if e["seq"] > cutoff]
-        runs = [e for e in events if e["kind"] == "forge" and e.get("step") == "run"
-                and e.get("status") == "done" and script and manifest[0]["path"] in (e.get("script"), e.get("alias"))]
+        ran_as = {script, manifest[0]["path"] if manifest else ""} - {""}
+        runs = [e for e in self.case.events() if e["kind"] == "forge" and e.get("step") == "run"
+                and e.get("status") == "done" and script and ran_as & {e.get("script"), e.get("alias")}]
         ran = bool(runs and runs[-1]["ok"])
         rec = {"what": what, "paper_value": paper_value, "reproduced_value": reproduced_value,
                "paper_se": paper_se, "reproduced_se": reproduced_se, "relative_gap": rel,
@@ -511,10 +583,11 @@ class Arsenal:
                "absolute_gap": abs(gap), "tolerance": tolerance, "inputs": inputs or [], "output": output,
                "command": command, "environment": environment, "seed": seed, "manifest": manifest,
                "script_run_observed": ran,
-               "traceable": bool(script and inputs and output and command and environment and seed
-                                 and (not runs or ran))}
+               "missing": missing}
         self.case.emit("speculum", **rec)
-        rec["next"] = "Isolate which data or model choice explains the gap." if gap else "Test sensitivity."
+        rec["next"] = ("The paper's own data does not give the paper's number. Find the row, filter or edit that does, "
+                       "then record speculum, or falsum when the data was changed." if verdict == "mismatch" else
+                       "It reproduces. Now ask whether the data itself is real: forensics_data, then mille_viae.")
         return rec
 
     # --------------------------------------------------------------- aula
@@ -546,7 +619,6 @@ class Arsenal:
         manifest = [dataset, artifact_ref(self.case.root, "out/viae.json")]
         for w in wounds:
             w.data = {**w.data, "manifest": manifest, "version": self.case.meta().get("paper_version")}
-            adjudicate(w, "reasonable_dispute", inquiry(self.case, None, True), True)
             self._record(w, verified=True)
         summary = result["spec_curve"]["summary"]
         points = sorted(result["spec_curve"]["results"], key=lambda r: r["coef"])
@@ -562,54 +634,63 @@ class Arsenal:
         return {"ok": True, "summary": summary, "design_checks": _brief_design(design),
                 "plot": self._rel(Path(png)) if png else None,
                 "wounds_recorded": [w.title for w in wounds],
-                "next": "Compare the baseline with the nearest reversals."}
+                "next": "Compare the paper's road with its neighbours. When only that road works, the authors picked it."}
 
-    def review_claim(self, track: str, axes: dict, alternative: str, falsifier: str, uncertainty: str,
-                     reconciliation: str, quote: str = "", sources: list[dict] | None = None,
+    def _evidence(self, paths: list[str] | None) -> tuple[list[dict], list[str]]:
+        """The files that exist, with their sizes, and the names of those that do not."""
+        found, missing = [], []
+        for path in paths or []:
+            try:
+                found.append(artifact_ref(self.case.root, path))
+            except (ValueError, OSError):
+                missing.append(str(path))
+        return found, missing
+
+    def review_claim(self, track: str, axes: dict, alternative: str = "", falsifier: str = "", uncertainty: str = "",
+                     reconciliation: str = "", quote: str = "", sources: list[dict] | None = None,
                      review_mode: str = "single", reviews: list[dict] | None = None) -> dict:
-        try:
-            review = claim_review(self.case, track, axes, alternative, falsifier, uncertainty, sources or [],
-                                  review_mode, reviews or [], reconciliation,
-                                  self.verify_quote(quote) if quote else {}, quote)
-        except ValueError as exc:
-            return {"error": str(exc)}
+        review = claim_review(self.case, track, axes, alternative, falsifier, uncertainty, sources or [],
+                              review_mode, reviews or [], reconciliation,
+                              self.verify_quote(quote) if quote else {}, quote)
         self.case.emit("intel", about="claim_review", review=review)
-        return {"recorded": True, "source_count": len(review["sources"]), "review_mode": review_mode}
+        return {"recorded": True, "sources_found": sum(s["found"] for s in review["sources"]),
+                "review_mode": review_mode}
 
     def inflict_wound(self, blade_key: str, title: str, severity: str, detail: str,
                       confidence: float = 0.6, quote: str = "", location: str = "", remedy: str = "",
                       evidence_kind: str = "text", artifacts: list[str] | None = None,
-                      classification: str = "credible_concern", investigation: dict | None = None) -> dict[str, Any]:
+                      classification: str = "", investigation: dict | None = None) -> dict[str, Any]:
         if blade_key not in BLADE_KEYS:
             return {"error": f"unknown blade {blade_key!r}; use one of {', '.join(BLADE_KEYS)}"}
-        if evidence_kind not in ("text", "computation") or not math.isfinite(confidence):
-            return {"error": "Invalid evidence kind or confidence"}
-        if evidence_kind == "computation" and not artifacts:
-            return {"error": "Computation needs case artifacts"}
         anchor = self.verify_quote(quote) if quote.strip() else {}
-        try:
-            manifest = [artifact_ref(self.case.root, a) for a in artifacts or []]
-            grounded = bool(anchor.get("found")) if evidence_kind == "text" else bool(manifest and
-                                                                                      (not quote or anchor.get("found")))
-            assessment = inquiry(self.case, investigation, grounded)
-            w = Wound(blade=blade_key, title=title, severity=severity, detail=detail, confidence=confidence,
-                      quote=quote, location=location, remedy=remedy, evidence_kind=evidence_kind,
-                      artifacts=[f["path"] for f in manifest], data={"anchor": anchor, "manifest": manifest,
-                                                                   "version": self.case.meta().get("paper_version")})
-            adjudicate(w, classification, assessment, grounded)
-        except ValueError as exc:
-            return {"error": str(exc)}
-        self._record(w, verified=grounded)
+        manifest, missing = self._evidence(artifacts)
+        assessment = inquiry(self.case, investigation)
+        traced = any(t["found"] for t in assessment.get("traces", {}).values())
+        w = Wound(blade=blade_key, title=title, severity=severity, detail=detail, confidence=confidence,
+                  quote=quote, location=location, remedy=remedy, evidence_kind=evidence_kind,
+                  artifacts=[f["path"] for f in manifest],
+                  data={"anchor": anchor, "manifest": manifest, "traced": traced, "inquiry": assessment,
+                        "classification": classification if classification in CLASSES else "",
+                        "version": self.case.meta().get("paper_version")})
+        self._record(w, verified=bool(anchor.get("found")) if quote.strip() else (bool(manifest) or traced or None))
         score = compute_fragility(self.case.wounds())
-        out: dict[str, Any] = {"id": w.id, "verified": w.verified, "classification": w.data["classification"],
-                               "decision": assessment["decision"], "act_status": assessment.get("act_status"),
-                               "probability": assessment["probability"],
+        out: dict[str, Any] = {"id": w.id, "verified": w.verified, "conduct": w.conduct,
+                               "decision": assessment["decision"], "act_status": assessment.get("act_status", ""),
                                "effective_confidence": round(w.effective_confidence, 2),
-                               "running_score": score["score"], "running_band": score["band_en"]}
-        if not grounded:
-            out["warning"] = "Unmatched quote or artifact. Excluded from score."
-        elif not investigation:
-            out["warning"] = "No mechanism recorded."
+                               "running_score": score["score"], "running_band": score["band_en"],
+                               "seal": score["seal_en"]}
+        if assessment["probability"]["calibrated"]:
+            out["probability"] = assessment["probability"]
+        notes = [assessment.get("note", "")]
+        if quote.strip() and not anchor.get("found"):
+            notes.append("The paper does not contain this quote as written. Copy the passage from paper/paper.txt and "
+                         "record the wound again under the same title. Closest: " + str(anchor.get("closest", "")))
+        if missing:
+            notes.append("Not found on disk: " + ", ".join(missing))
+        if w.effective_confidence < w.confidence:
+            notes.append("Attach the script or output, or a quote, and this wound counts in full.")
+        if any(notes):
+            out["warning"] = " ".join(n for n in notes if n)
         return out
 
     def _record(self, w: Wound, *, verified: bool | None) -> None:
@@ -650,12 +731,23 @@ class Arsenal:
 
     # ----------------------------------------------------------- verdict
     def pronounce_verdict(self, headline: str, assessment: str, change_my_mind: str,
-                          survived: list[str] | None = None) -> dict[str, Any]:
-        from econoclast.case.presentation import scope_score
+                          survived: list[str] | None = None, fraud_call: str = "",
+                          fraud_confidence: float | None = None, fraud_case: str = "",
+                          fraud_odds: dict[str, float] | None = None,
+                          fraud_reasons: dict[str, str] | None = None) -> dict[str, Any]:
         from econoclast.case.tabula import write_tabula
 
+        fraud_call = fraud_call.strip().lower()
+        if fraud_call and fraud_call not in RULING_KEYS:
+            return {"error": f"fraud_call is one of {', '.join(RULING_KEYS)}"}
+        if fraud_call and set(read_odds(fraud_odds)) != set(FRAUD_KEYS):
+            return {"error": f"fraud_odds needs a probability from 0 to 1 for each of {', '.join(FRAUD_KEYS)}"}
+        silent = [k for k in FRAUD_KEYS if fraud_call and not str((fraud_reasons or {}).get(k) or "").strip()]
+        if silent:
+            return {"error": f"fraud_reasons needs a sentence or two on why, for: {', '.join(silent)}"}
         wounds = self.case.wounds()
         audit = close_audit(self.case, wounds)
+        ruling = rule(wounds, fraud_call, fraud_confidence, fraud_case, fraud_odds, fraud_reasons)
         if audit.get("protocol") == "adaptive_v1":
             target = self.case.target()
             audit["route"] = {
@@ -664,14 +756,16 @@ class Arsenal:
                 "visits": [{"station": e["station"], "focus": e.get("focus", []), "seq": e["seq"]}
                            for e in self.case.events() if e["kind"] == "station"],
             }
-        frag = scope_score(compute_fragility(wounds), audit)
+        frag = compute_fragility(wounds)
+        if self.case.meta().get("status") == "attached":  # no runner closes a case opened over MCP
+            self.case.update_meta(status="done", ended=time.time())
         verdict = {
-            "fragility": frag, "audit": audit, "findings": [w.to_dict() for w in wounds],
+            "fragility": frag, "ruling": ruling, "audit": audit, "findings": [w.to_dict() for w in wounds],
             "headline": headline.strip(),
             "assessment": assessment.strip(),
             "change_my_mind": change_my_mind.strip(),
             "survived": [s for s in (survived or []) if s],
-            "n_parries": len(current_parries(self.case)),
+            "n_parries": len(self.case.parries()),
             "pronounced": time.time(),
         }
         self.case.path("verdict.json").write_text(json.dumps(verdict, ensure_ascii=False, indent=2),
@@ -679,7 +773,9 @@ class Arsenal:
         files = write_tabula(self.case)
         self.case.emit("verdict", verdict=verdict)
         return {"score": frag["score"], "band": frag["band_en"], "latin": frag["band_latin"],
-                "report": files, "gaps": audit["gaps"]}
+                "seal": frag["seal_en"], "ruling": {k: ruling.get(k) for k in ("call", "confidence")},
+                "report": files, "gaps": audit["gaps"],
+                "next": f"Tell the traveller where the PDF report is: {self.case.path(files['pdf'])}" if files.get("pdf") else ""}
 
 
 # ---------------------------------------------------------------- helpers

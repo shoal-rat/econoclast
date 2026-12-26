@@ -48,6 +48,7 @@ def test_replication_findings_on_fragile(tmp_path):
     cfg = SpecConfig(data=str(data), outcome="y", treatment="treat",
                      controls_pool=["c1", "c2"], controls_mode="powerset", preferred_sign=1)
     curve = run_multiverse(cfg)
+    assert curve.summary["share_significant_expected_sign"] < 0.8
     wounds = viae_wounds({"spec_curve": curve.to_dict()}, artifact="out/viae.json")
     assert any(w.blade == "mille_viae" and w.evidence_kind == "computation" for w in wounds)
     assert all(w.artifacts == ["out/viae.json"] for w in wounds)

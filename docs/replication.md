@@ -120,7 +120,7 @@ without online retrieval or the submission runner. Both modes use the model serv
    by `fabrica_build` belongs to the configured-agent workflow.
 3. **Run a program.** Pass the chosen attachment or a downloaded program to `run_submission`.
    Python, R and shell scripts use installed runtimes on macOS. The program runs offline in a
-   fresh working copy with a five-minute timeout. Inspect the returned working directory,
+   fresh working copy with a one-hour timeout. Inspect the returned working directory,
    return code and console output. An unavailable runtime or dependency can prevent a rerun.
 4. **Convert data.** Write a conversion script in `code/` and specify the selected input paths in
    `inputs`. For example, `run_submission(script="code/convert.py", inputs=["offerings/survey.xlsx"])`

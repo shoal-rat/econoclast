@@ -1,11 +1,11 @@
-# Batch review and private findings
+# Batch review
 
 ## Pick the review that matches your permissions
 
 | Mode | Input | What runs |
 | --- | --- | --- |
 | Local screen, `--screen` | Local papers only | Local extraction and arithmetic. No model, GROBID or remote retrieval. No score or verdict. |
-| Max research (default) | Papers, DOIs, URLs and optional attachments | Online retrieval, data downloads and, on Mac, isolated offline script runs with case-specific dependencies. |
+| Max research (default) | Papers, DOIs, URLs and optional attachments | Everything online: web search, browser, downloads, the workshop and every arsenal tool. |
 | Max with supplied materials, `--no-research` | Local papers and designated attachments | Codex reviews the supplied materials. External retrieval and the submission runner are disabled. |
 | Configured agent, `--no-astra-max` | Titles, DOIs, URLs, files and optional data | Uses provider and tool settings. Review [autonomy](autonomy.md) first. |
 
@@ -58,8 +58,7 @@ version, data file or claim is a separate case.
   change your global CLI. For a single-review evaluation, set `subagents: false`.
 - One active paper is the default. For concurrent Max reviews use `--jobs 2` or `--jobs 3`.
   A single job honors `subagents`. With more than one job, the queue runs separate sessions
-  and disables additional reviewers. Count independence only
-  after receiving and checking both reviews. A dispatch event alone cannot establish independence.
+  and disables conspirators.
 - Resume preserves the queue's mode and skips completed papers. A stopped agent can reuse its session.
   A model, quota or Arsenal permission failure pauses new work. Inspect the error, repair access and
   retry with the same ID. Invalid rows need a corrected new list. Re-run the local screen in a new
@@ -85,11 +84,9 @@ from verified findings. The local screen does not perform a visual or model audi
    No candidate in an unrecognized table is uninformative. Verify original images, rounding, sample
    weights, units, multiple testing and the appropriate reference distribution.
 3. For each issue compare accidental error, researcher discretion or selection, and deliberate
-   manipulation. The probabilities are separate and conditional. See [mechanisms](mechanism-probabilities.md).
-   A missing reference population or defensible joint likelihood leaves an interval of [0, 1].
-   Report the best supported explanation, what weighs against it and what evidence would change it.
-   An independently established act can be reported immediately. If a deliberate change leads
-   but remains unproved, record it as a ranked lead. See [the evidence levels](interpreting-reports.md).
+   manipulation. Each report gives [a probability for every kind of fraud](mechanism-probabilities.md) and for an
+   honest mistake, and the index lists each paper's ruling next to its score, so a long queue can be read from the
+   most suspicious paper down.
 4. Quantitative reports separate sign, size, identification and policy scope. A table calculation is
    not a microdata reproduction. [Specification curves](replication.md) show the combinations attempted,
    failures and nearest sign or materiality changes. Qualitative and mixed reviews need source editions,
@@ -100,10 +97,5 @@ from verified findings. The local screen does not perform a visual or model audi
    unresolved cases and coverage with denominators. Reserve calibration scores for independently labeled,
    adequately sized holdouts with a defined baseline and sampling plan.
 
-Read [the interpretation guide](interpreting-reports.md) before relying on the report. An agent's
-natural-language summary still needs review. No mechanical check can prove intent or fully prevent
-unsupported free-text assertions. Do not send allegations, contact authors or publish reports.
-
-The report describes the scope of completed checks and lists missing materials. A missing input
-can coexist with a well documented act. Review those findings separately. Later file edits are
-not monitored and do not automatically change or remove a finding.
+Read [the interpretation guide](interpreting-reports.md) before relying on a report, and rerun the decisive check
+yourself before acting on it.

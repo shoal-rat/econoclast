@@ -17,7 +17,7 @@ from pathlib import Path
 
 from econoclast.case.store import Case
 
-KEEP_NAMES = {"case.json", "events.jsonl", "verdict.json", "tabula.html", "tabula.md", "tabula.json",
+KEEP_NAMES = {"case.json", "events.jsonl", "verdict.json", "tabula.html", "tabula.pdf", "tabula.md", "tabula.json",
               "MANDATE.md", "mcp.json", "vault.json", ".meta.lock"}
 ALWAYS_PACK_DIRS = ("data", "out/browser")
 SMALL = 512 * 1024  # files under this stay unpacked outside the data folders (scripts, JSON artifacts)

@@ -8,7 +8,7 @@ import { prologue } from "./prologue.js";
 import { sfx } from "./sfx.js";
 import { Assets, Stage } from "./stage.js";
 import { renderTabula } from "./tabula.js";
-import { Chronicle, Clepsydra, Frieze, Hud, Plea, ReviewDirector, medallion, scoreView, sealFor, toB64, toast } from "./ui.js";
+import { Chronicle, Clepsydra, Frieze, Hud, Plea, ReviewDirector, medallion, rulingText, scoreView, sealFor, toB64, toast } from "./ui.js";
 
 const $ = (s) => document.querySelector(s);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -164,16 +164,15 @@ async function renderRecent() {
 }
 
 function caseCard(c) {
-  const run = ["running", "starting"].includes(c.status);
+  const run = ["running", "starting", "attached"].includes(c.status);
   const pending = ["pending", "queued"].includes(c.status);
   const fail = ["failed", "aborted", "interrupted"].includes(c.status);
-  // Older summaries do not say whether a low score reflects missing evidence.
-  const { score, band, label } = scoreView({ score: c.score, limited: c.limited !== false });
+  const { score, band, label } = scoreView({ score: c.score });
   const seal = run ? "…" : pending ? "◷" : score === null ? "—" : Math.round(score);
   return `<button type="button" class="case-card" data-id="${escapeHtml(c.id)}" ${pending ? "disabled" : ""}>
     <span class="seal ${run ? "run" : fail ? "fail" : ""}">${seal}</span>
     <span class="case-details"><span class="tt">${escapeHtml(c.title || c.paper_input || c.id)}</span>
-    <span class="st">${escapeHtml(t(c.status || "new"))}${c.status === "done" ? " · " + (band?.latin || label) : ""}</span></span></button>`;
+    <span class="st">${escapeHtml(t(c.status || "new"))}${c.status === "done" ? " · " + (rulingText(c.ruling) || band?.latin || label) : ""}</span></span></button>`;
 }
 
 // ------------------------------------------------------------- the offer
@@ -291,7 +290,7 @@ function onClosed(ev, instant) {
     return;
   }
   // a hunt that is running again (resumed) replays its old close on the way: offer nothing then
-  if (app.fastForwarding && ["running", "starting"].includes(app.liveStatus)) return;
+  if (app.fastForwarding && ["running", "starting", "attached"].includes(app.liveStatus)) return;
   if (!instant) toast(ev.failure ? t(`fail_${ev.failure}`) : ev.status === "aborted" ? t("hunt_aborted") : t("hunt_failed"), 7000);
   showEndActions(ev);
 }
@@ -361,7 +360,7 @@ function onResumed(ev, instant) {
 // ------------------------------------------------------------- archive
 async function openCase(id) {
   const data = await api.open_case(id);
-  if (["running", "starting"].includes(data.status)) {
+  if (["running", "starting", "attached"].includes(data.status)) {  // attached: an agent is at work over MCP
     const r = await api.events(id, 0);
     return startTheatre(id, r.events, data.status);
   }
@@ -375,7 +374,7 @@ async function openTabula(id, data) {
   stopPolling();
   const d = data || (await api.open_case(id));
   setView("tabula");
-  const resumable = !d.meta?.screen_only && !d.screen && !hasVerdict(d) && !["running", "starting", "done"].includes(d.status);
+  const resumable = !d.meta?.screen_only && !d.screen && !hasVerdict(d) && !["running", "starting", "attached", "done"].includes(d.status);
   renderTabula($("#tabula"), d, { assets: app.assets, onBack: atrium, onReplay: () => replayCase(id),
     onResume: resumable ? () => resumeHunt(id) : null });
 }

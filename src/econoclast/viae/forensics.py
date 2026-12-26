@@ -3,8 +3,9 @@
 Screens a dataset for what made-up or edited data tends to leave behind: duplicated and
 near-duplicated rows, last digits that are not uniform, first digits that ignore Benford
 where Benford should hold, heaping on round numbers, values that cannot exist, and
-randomisation balance that is too good to be true (Carlisle's test). Each flag carries
-the evidence and a caveat; the Sicarius decides what is a wound.
+randomisation balance that is too good to be true (Carlisle's test). The forger's own moves
+(copies with noise, moved rows, generated columns) are in ``tampering``. Each flag carries the
+evidence and the check that settles it.
 """
 
 from __future__ import annotations
@@ -157,11 +158,11 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
     if dup["near_duplicate_rows"] > max(5, 0.02 * dup["rows"]):
         flags.append({"test": "near-duplicate-rows", "hint": "medium",
                       "issue": f"{dup['near_duplicate_rows']} rows match another row on every column but one",
-                      "evidence": dup, "caveat": "Panels and coarse categories can yield near matches."})
+                      "evidence": dup, "settle": "See which column differs: an outcome that moves one way between twins was edited."})
     if dup["exact_duplicate_rows"]:
         flags.append({"test": "duplicate-rows", "hint": "high" if dup["exact_duplicate_rows"] > 0.01 * dup["rows"] else "medium",
                       "issue": f"{dup['exact_duplicate_rows']} rows are exact copies of another row (ids aside)",
-                      "evidence": dup, "caveat": "Compare panel IDs and dates for unchanged repeat observations."})
+                      "evidence": dup, "settle": "Print the twins with their ids and dates. Real panels repeat units, not whole rows."})
     per_col = {}
     digit_cols, benford_cols, heap_cols = [], [], []
     for c in cols:
@@ -181,15 +182,15 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
         flags.append({"test": "last-digits", "hint": "medium" if len(digit_cols) >= 2 else "low",
                       "issue": f"last digits far from uniform in {len(digit_cols)} measured column(s): "
                                + ", ".join(d["column"] for d in digit_cols[:8]),
-                      "evidence": digit_cols[:8], "caveat": "Rounding, units or instruments can cause this."})
+                      "evidence": digit_cols[:8], "settle": "Compare with the same variable in a public source and with the other arm."})
     if benford_cols:
         flags.append({"test": "benford", "hint": "low",
                       "issue": "first digits deviate from Benford in " + ", ".join(b["column"] for b in benford_cols[:8]),
-                      "evidence": benford_cols[:8], "caveat": "Benford fit depends on the variable's scale and sampling frame."})
+                      "evidence": benford_cols[:8], "settle": "Compare with the same variable in the official series."})
     if heap_cols:
         flags.append({"test": "heaping", "hint": "low",
                       "issue": "heaping on multiples of 5 in " + ", ".join(h["column"] for h in heap_cols[:8]),
-                      "evidence": heap_cols[:8], "caveat": "Respondents may round to multiples of five."})
+                      "evidence": heap_cols[:8], "settle": "People round, so heaping is honest in survey answers. In measured or administrative data it is not."})
     for imp in impossible(df[cols]):
         flags.append({"test": "impossible-values", "hint": "medium", "issue": f"{imp['column']}: {imp['issue']}",
                       "evidence": imp})
@@ -198,7 +199,7 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
         bal = carlisle(df, treatment, covariates)
         if bal.get("suspect"):
             flags.append({"test": "carlisle", "hint": "high",
-                          "issue": f"unusually close baseline balance under simple randomisation (p = {bal['p_too_balanced']})",
-                          "evidence": bal, "caveat": "Stratification, rerandomisation and correlated covariates affect this reference distribution."})
+                          "issue": f"baseline balance is better than randomisation allows (p = {bal['p_too_balanced']})",
+                          "evidence": bal, "settle": "Check the protocol for stratification or re-randomisation, which balance by construction."})
     return {"rows": int(len(df)), "columns_checked": len(per_col), "flags": flags, "duplicates": dup,
             "balance": bal, "per_column": per_col}

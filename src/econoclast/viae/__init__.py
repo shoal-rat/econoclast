@@ -80,64 +80,68 @@ def viae_wounds(result: dict[str, Any], artifact: str = "") -> list[Wound]:
     findings: list[Wound] = []
     curve = result.get("spec_curve", {})
     summ = curve.get("summary", {})
-    rows = curve.get("results", [])
-    if len(rows) > 1:
-        # A lone p-value or a split at .05 is not evidence that the effect changed.
-        # Only annotate widely separated estimates. This is a descriptive screen,
-        # not a test of their (correlated, selected) difference.
-        low = min(r["coef"] + 1.96 * r["se"] for r in rows)
-        high = max(r["coef"] - 1.96 * r["se"] for r in rows)
-        sensitivity = summ.get("sensitivity", {})
-        mixed_precision = 0 < summ.get("share_significant", 0) < 1
-        if low < high and (mixed_precision or sensitivity.get("sign_flips")
-                           or sensitivity.get("threshold_flips")):
-            findings.append(Wound(
-                blade="mille_viae", evidence_kind="computation", artifacts=arts,
-                title="Estimates vary across specifications with non-overlapping pointwise intervals",
-                severity="info", confidence=0.8,
-                detail=(f"Across {len(rows)} fitted specifications the coefficient spans "
-                        f"[{summ.get('min_coef')}, {summ.get('max_coef')}]. At least two approximate "
-                        "95% intervals are disjoint. Shared data and differing target populations "
-                        "limit causal comparisons."),
-                remedy="Compare the exact controls, fixed effects, retained cases and identifying assumptions.",
-                data=summ,
-            ))
+    share = summ.get("share_significant_expected_sign")
+    sens = summ.get("sensitivity") or {}
+    ref = sens.get("reference")
+    # A claim that expects a sign promises significance. Without one, only a significant headline can be fragile:
+    # a paper that reports a null is not wounded by its null.
+    promised = summ.get("sign_source") == "declared" or ref is None or (ref.get("p") or 1) < 0.05
+    if share is not None and share < 0.8 and promised:
+        k = summ.get("n_specs_run", 0)
+        detail = (f"Across {k} equally defensible specifications (controls, fixed effects, clustering, sample) the "
+                  f"coefficient is significant in the expected direction in {share:.0%}. It ranges from "
+                  f"{summ.get('min_coef')} to {summ.get('max_coef')}, median {summ.get('median_coef')}.")
+        ts = [abs(r["coef"] / r["se"]) for r in curve.get("results", []) if r.get("se")]
+        if ref and ref.get("se") and len(ts) >= 10:
+            luck = sum(t >= abs(ref["coef"] / ref["se"]) - 1e-9 for t in ts) / len(ts)
+            if luck <= 0.1:
+                detail += f" The published specification has a stronger t than all but {luck:.0%} of them: it was picked."
+        flip = sens.get("nearest_sign_flip")
+        if flip:
+            detail += f" The sign flips after {', '.join(flip.get('changes', []))}."
+        findings.append(Wound(
+            blade="mille_viae", evidence_kind="computation", artifacts=arts,
+            title=f"Headline result is significant in only {share:.0%} of {k} plausible specifications",
+            severity="high" if share < 0.25 else "medium" if share < 0.5 else "low",
+            confidence=0.9 if share < 0.5 else 0.8, detail=detail,
+            remedy="Report the full specification curve, not a single hand-picked specification.", data=summ))
 
     rdd = result.get("rdd_manipulation", {})
     if rdd.get("ran") and rdd.get("suspect"):
         findings.append(Wound(
             blade="persona", evidence_kind="computation", artifacts=arts,
-            title="Density of the running variable jumps at the cutoff (McCrary test)", severity="low", confidence=0.55,
-            detail=(f"McCrary density test: log-density jump theta={rdd['theta']} "
-                    f"(z={rdd['z']}, p={rdd['p']}). Sorting, heaping or sampling rules can produce a jump."),
-            remedy="Compare bandwidths, rddensity estimates and covariate continuity at the cutoff.",
+            title="Density of the running variable jumps at the cutoff (McCrary test)", severity="high", confidence=0.75,
+            detail=(f"McCrary density test: log-density jump theta={rdd['theta']} (z={rdd['z']}, p={rdd['p']}). People "
+                    "or records sorted themselves around the threshold, which breaks the design."),
+            remedy="Confirm with rddensity (Cattaneo-Jansson-Ma) and check covariate continuity at the cutoff.",
             data=rdd))
-    sens = result.get("rdd_sensitivity", {})
-    if sens.get("ran") and sens.get("sign_stable") is False:
+    band = result.get("rdd_sensitivity", {})
+    if band.get("ran") and (band.get("sign_stable") is False or band.get("share_significant", 1) < 0.5):
         findings.append(Wound(
-            blade="scutum", evidence_kind="computation", artifacts=arts, title="RDD point estimates vary in sign across bandwidths", severity="info", confidence=0.7,
-            detail=f"Local jumps and uncertainty by bandwidth: {sens['estimates']}",
+            blade="scutum", evidence_kind="computation", artifacts=arts,
+            title="RDD estimate depends on the bandwidth", severity="medium", confidence=0.75,
+            detail=f"The jump changes sign or loses significance across bandwidths: {band['estimates']}",
             remedy="Report the CCT optimal bandwidth and a bandwidth-sensitivity plot.",
-            data=sens))
+            data=band))
 
     # Staggered DiD via Callaway-Sant'Anna + the TWFE-vs-CS (Goodman-Bacon) check.
     bac = result.get("did_callaway_santanna", {})
     if bac.get("twfe_biased"):
         findings.append(Wound(
             blade="persona", evidence_kind="computation", artifacts=arts,
-            title="TWFE and Callaway-Sant'Anna point estimates differ", severity="info", confidence=0.7,
-            detail=(f"The plain two-way fixed-effects estimate is {bac.get('twfe')}, but the "
-                    f"Callaway-Sant'Anna overall ATT is {bac.get('cs_overall')} "
-                    f"(gap {bac.get('gap')}{', sign flip' if bac.get('sign_flip') else ''}). With "
-                    "staggered timing, check weighting, treatment dynamics, comparison groups and uncertainty."),
-            remedy="Compare heterogeneity-robust estimates from Callaway-Sant'Anna and Sun-Abraham.",
+            title="TWFE estimate diverges from Callaway-Sant'Anna (negative-weight bias)", severity="high", confidence=0.8,
+            detail=(f"The plain two-way fixed-effects estimate is {bac.get('twfe')}, but the Callaway-Sant'Anna "
+                    f"overall ATT is {bac.get('cs_overall')} (gap {bac.get('gap')}"
+                    f"{', sign flip' if bac.get('sign_flip') else ''}). With staggered timing, TWFE uses already "
+                    "treated units as controls and can be badly biased."),
+            remedy="Report a heterogeneity-robust estimator (Callaway-Sant'Anna or Sun-Abraham), not plain TWFE.",
             data={k: bac.get(k) for k in ("twfe", "cs_overall", "cs_se", "gap", "sign_flip")}))
     if bac.get("cs_pretrend_violated"):
         findings.append(Wound(
             blade="persona", evidence_kind="computation", artifacts=arts,
-            title="At least one Callaway-Sant'Anna lead interval excludes zero", severity="low", confidence=0.55,
-            detail="Pointwise intervals cover individual leads. Anticipation and sample composition can affect them.",
-            remedy="Compare the event-study plot with the joint lead test and its power.",
+            title="Pre-trends: Callaway-Sant'Anna lead effects are non-zero", severity="high", confidence=0.75,
+            detail="Pre-treatment event-study effects differ from zero, which undercuts parallel trends.",
+            remedy="Show the event-study plot and justify parallel trends.",
             data={"event_study": bac.get("event_study")}))
 
     did = result.get("did_event_study", {})

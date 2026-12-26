@@ -1,9 +1,13 @@
-# Conditional probabilities for competing mechanisms
+# Probabilities for each kind of fraud
 
-Assess one observation at a time. A transcription mistake can coexist with selective
-reporting or a deliberate edit. A documented numerical error supports a statement
-about the result. Attribution to a person and conclusions about intent require
-additional, independently checked evidence.
+Every verdict gives a probability for fabrication, alteration, hidden or hand-picked results, copying and honest
+mistake (`fraud_odds`), and every wound can carry its own (`investigation.odds`). They are the agent's direct
+judgment: start from how common each thing is, multiply by how much better each trace fits one story than the other,
+count correlated traces once. Simulating an honest and a forged version of the table, and asking which one prints
+the paper's numbers, is the best way to get that ratio when there is no data.
+
+The rest of this page describes an optional, stricter calculation for a single wound, for when you do have numbers for
+the base rate and the likelihood ratio.
 
 ## What is being estimated
 
@@ -49,12 +53,8 @@ would change the assessment. In `inflict_wound`, place optional calibration unde
 ```
 
 These example file names are placeholders. For a calibrated finding,
-`prior_source` and `likelihood_source` must point to verifiable, nonempty,
-regular files inside the case, without symlink traversal. Preserve authorized
-records, release date, page or table, exact definitions and calculations.
-The case lists relative paths and file sizes. Reviewers assess authenticity,
-coding accuracy and applicability to this case. If the calibration materials
-are missing, report that limitation and leave the affected interval at [0, 1].
+`prior_source` and `likelihood_source` say where the numbers come from: a file in the case
+or a citation. A single number works in place of an interval, and every descriptive field is optional.
 
 - Use the same sampling frame, diagnostic procedure and event definitions
   in both records. Account for how the case came to attention, including
@@ -65,29 +65,17 @@ are missing, report that limitation and leave the affected interval at [0, 1].
   dataset may depend on one another. Multiplying their separate ratios would
   require additional assumptions. This input accepts one joint ratio per event.
 - A p-value, a missing replication package, a model confidence score or a
-  fragility score cannot supply this ratio. If the calibration is unavailable,
-  omit the affected event and record the gap in `limits`. Keep private
-  evidence local and minimize personal information.
+  fragility score cannot supply this ratio. Without one, leave the event out here and
+  give your judgment in `odds`.
 
 ## Reading the result
 
 In the illustration, `selection` has bounds [1/9, 4/7]. The other two events each
 retain [0, 1], meaning the inputs do not identify them. A neutral likelihood
 ratio of one leaves the specified prior unchanged. The method is `bounded_bayes`
-when at least one event has both inputs and the shared source context.
-`calibrated` lists those events. Otherwise the method is `unidentified`.
-Missing joint evidence or missing source context also leaves all intervals
-at [0, 1]. Malformed bounds or unsupported fields raise validation errors.
-
-A narrow interval alone cannot justify an attribution. In addition to checking
-calibration, distinguish the result, process and intent traces and document
-the strongest rebuttal and what would overturn the assessment. Preserve
-alternative explanations when evidence is ambiguous. A recorded decision
-indicates the best-supported interpretation, allowing coexistence.
-
-The ranked decision `suspected_manipulation` concerns the existing manipulation event. It does not
-add a fourth event or assign a posterior. `act_status` records the observable operation separately.
-The most likely cause may be clear even when trustworthy probability bounds are unavailable.
+when at least one event has both inputs.
+`calibrated` lists those events. Otherwise the method is `unidentified`. A calibration with malformed
+bounds is left out and noted, and the wound is recorded all the same.
 
 ## Offline verification
 

@@ -47,7 +47,7 @@ def test_neutral_or_no_evidence():
     c = _example()
     c["joint_lr"] = {key: [1, 1] for key in EVENTS}
     assert estimate(c)["intervals"] == c["priors"]
-    c["evidence"] = ""
+    c["joint_lr"] = {}
     assert estimate(c)["method"] == "unidentified"
 
 

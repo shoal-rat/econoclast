@@ -29,21 +29,20 @@ Only actual visits are shown. A visit does not count as a successful check.
   dropping evidence. Changing either starts a new scope, with earlier events preserved.
 - Request comma-separated checks with `proclaim(station, note, focus)`. Explicit focus replaces design
   hints. A targeted question about plots, injected noise or missing data adds the corresponding methods. Current topics include `archive`, `qualitative`, `did`, `iv`, `rct`, `rdd`, `matching`, `panel_fe`,
-  `structural`, `statistics`, `versions`, `data`, `no_data`, `noise`, `figures`, `manipulation` and `robustness`.
+  `structural`, `statistics`, `versions`, `data`, `no_data`, `noise`, `figures`, `manipulation`, `robustness`,
+  `forger` (a forger's moves and the counter to each), `error_or_fraud`, `selection` and `copying`.
   For a historical assignment rule, first seek the dated directive and contrary cases. For an oral
   account, trace the speaker, source selection, translation, surrounding passage and rival reading.
 - New Codex cases specifying `gpt-6.3-astra` use `adaptive_v1`. Record the target, relevant
-  edition and quotation lines, assessment and the observation that would overturn it. Missing
-  materials limit the scope of the report. The case retains the recorded findings without
+  edition and quotation lines, assessment and the observation that would overturn it. The case retains the recorded findings without
   automatically checking for later changes to files.
 - For quantitative claims, separate direction, meaningful scale, identification and policy scope.
   Record the generating script, case-relative input and output paths, file sizes, command,
   environment, tolerance and assumptions with `reproduce`. If publication arithmetic is the
   only feasible calculation, state which rows were checked and what remains unresolved.
-- Investigate what was changed, by whom, with what evidence of intent. Rank competing explanations
-  and give evidence for and against each. [Conditional probabilities](mechanism-probabilities.md)
-  can overlap. A private assessment can establish an act from the evidence before an official ruling.
-  A collaboration event alone cannot authenticate the reviewers' independence.
+- Think like the forger first, then say what was done, by whom and why it was deliberate or a slip, with a
+  [probability for each](mechanism-probabilities.md). The agent accuses when the evidence is solid and does not wait
+  for a retraction.
 - Resume uses `codex exec resume` with the current checks and access limits, and can recover from the
   case files if the thread is unavailable. The Max profile continues to use the configured CLI and
   account. No API migration or persistent-mode support is implied.

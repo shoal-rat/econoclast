@@ -300,7 +300,7 @@ def test_astra_parallel_profile_and_resume(fake_queue):
         meta = Case.load(row["case_id"]).meta()
         assert meta["requested_model"] == "gpt-6.3-astra"
         assert meta["requested_reasoning_effort"] == "max" and meta["review_mode"] == "single"
-        assert meta["case_materials_only"]
+        assert meta["research"] and not meta.get("case_materials_only")
     assert cli("--resume", plan["id"], "--jobs", "2").returncode == 0
     assert [r["status"] for r in batch.latest()["rows"]] == ["done", "done", "done", "duplicate"]
     assert [Case.load(r["case_id"]).meta()["attempt"] for r in plan["rows"][:3]] == [1, 1, 2]

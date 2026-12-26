@@ -131,14 +131,15 @@ class Api:
         paper = str(p.get("paper") or "").strip()
         if not paper and not p.get("paper_file") and not p.get("paper_upload"):
             return {"ok": False, "error": "no_paper"}
-        use_max = p.get("backend") in (None, "", "auto", "codex")
+        backend = self._settings.choose_backend(p.get("backend")) if p.get("research", True) is True else p.get("backend")
+        use_max = backend in (None, "", "auto", "codex")
         settings = self._settings.astra_max() if use_max else self._settings
-        if settings.pick_backend("codex" if use_max else p.get("backend")) is None:
+        if settings.pick_backend("codex" if use_max else backend) is None:
             return {"ok": False, "error": "no_agent"}
         label = paper or Path(str(p.get("paper_file") or (p.get("paper_upload") or {}).get("name", ""))).name
         case = Case.create(paper=label, claim=str(p.get("claim") or "").strip(),
                            lang=str(p.get("lang") or self._default_lang()),
-                           backend=str(p.get("backend") or "auto"), depth=str(p.get("depth") or "thorough"))
+                           backend=str(backend or "auto"), depth=str(p.get("depth") or "thorough"))
         local_paper = self._take(case, "paper", p.get("paper_file"), p.get("paper_upload"))
         local_data = self._take(case, "offerings", p.get("data_file"), p.get("data_upload"))
         updates: dict[str, Any] = {"astra_max": use_max, "research": use_max and p.get("research", True) is True}
@@ -317,7 +318,7 @@ class Api:
     def forget(self, case_id: str) -> dict[str, Any]:
         """Delete a finished case folder (asked for explicitly in the archive)."""
         case = Case.load(case_id)
-        if case.meta().get("status") in ("running", "starting"):
+        if case.meta().get("status") in ("running", "starting", "attached"):
             return {"ok": False, "error": "running"}
         trash = home() / ".trash"
         trash.mkdir(exist_ok=True)
@@ -354,6 +355,15 @@ class Api:
             return {"ok": False}
         _open(target)
         return {"ok": True}
+
+    def open_pdf(self, case_id: str) -> dict[str, Any]:
+        """Open the academic report, typesetting it first for a case from before there was one."""
+        case = Case.load(case_id)
+        if not case.path("tabula.pdf").is_file():
+            from econoclast.case.tabula import write_tabula
+
+            write_tabula(case)
+        return self.open_external(case_id, "tabula.pdf")
 
     def read_artifact(self, case_id: str, rel: str) -> dict[str, Any]:
         case = Case.load(case_id)

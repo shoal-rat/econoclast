@@ -1,30 +1,34 @@
 # Reading a Tabula
 
-**Keep this report private.** Read the evidence gaps before the score. A local screen has no verdict.
-A completed review can support a direct finding about conduct. It must distinguish the observable act,
-the role evidenced by the record and any inference of intent. Never contact anyone or publish allegations.
+## Is it faked?
 
-## What can be concluded
+The report opens with the Sicarius's ruling and how sure it is.
 
-Start with the established facts. A verifiable contradiction can be certain while its cause remains open.
-If primary evidence establishes a specific operation, identify it in the private report without waiting
-for a retraction or an official statement. Separately assess responsibility, knowledge, purpose and impact.
-Check the actual quotations and the independence of their sources.
+| Ruling | 中文 | Means |
+|---|---|---|
+| Fabricated | 造假 | data or results were made up |
+| Manipulated | 篡改操纵 | real material was altered, hidden or bent on purpose |
+| Suspicious | 疑似造假 | the traces point that way and a link is missing |
+| Clean | 未见造假 | it looked where a forger would leave traces and found an honest explanation |
 
-- **Observed operation**. An optional `act_status` of `alteration`, `fabrication` or `omission` requires
-  a confirmed finding, independently checkable result and process traces, a basis and a tested rebuttal.
-  An omission can result from a mistake. An established operation stays visible even at low fragility.
-- **Leading explanation**. Choose the account with the strongest discriminating evidence. A grounded
-  `suspected_manipulation` requires at least moderate evidence, a comparative basis and a rebuttal.
-  The report marks this as unproved. Keep a real tie unresolved and state how to break it.
-- **Intentional conduct**. Use `manipulation` when direct evidence also establishes intent.
-  Record non-overlapping result, process and intent quotations across corroborating records.
-  A personal motive can remain unknown. Address the strongest counterargument.
+Under it stands a probability for each explanation, with the reason for it: **made up, tampered with, hidden or
+hand-picked, taken from others, honest mistake**. They can be true together, so they need not add up to 100%. These are the agent's judgment after
+weighing the whole case. They were not calibrated on a population of papers, so compare them with the evidence below them.
 
-Use the recorded edition, quotation lines, relative paths and file sizes to locate the evidence.
-Review the substance of each source before attributing an act. Missing material limits the stated
-scope. Later file edits do not automatically change the report. The integrity seal and numeric fragility have different
-purposes. An uncalibrated probability interval does not erase a well-supported judgment.
+A slip and a lie leave different traces, and the report says which one it found: errors fall on both sides and can be
+replayed (a shifted row, a bad merge), fakery points the same way every time and somebody took care to hide it.
+
+A paper without public data gets the same treatment. The printed numbers still have to obey arithmetic, chance, official
+statistics and what could have been collected.
+
+Reports stay on your machine. Before you act on one, open the artifacts and rerun the decisive check yourself.
+
+## The files
+
+Every hunt ends with `tabula.pdf`, a report in academic form: abstract, the claim under test, methods, the probabilities
+and why, findings with their evidence, re-estimated tables, what held up, limitations and references. It is the one to
+pass on. `tabula.html` and `tabula.md` hold the same case for reading on screen, `tabula.json` for programs. A hunt that
+stopped early gets a PDF too, and it says that no verdict was reached. `econoclast tabula CASE_ID` writes them again.
 
 ## Two separate judgements
 
@@ -35,7 +39,7 @@ grazes, a few wound, and only several critical wounds fell the Emperor.
 
 | Score | Verdict | Read it as |
 |---|---|---|
-| below 15 | Imperator stat · the Emperor stands | low measured impact within the completed checks |
+| below 15 | Imperator stat · the Emperor stands | the headline survived what was thrown at it |
 | 15-35 | Laesus · grazed | check the affected estimates and scope |
 | 35-60 | Vulneratus · wounded | real weaknesses; it may not survive a hostile referee |
 | 60-80 | Moribundus · mortally wounded | fragile to plausible alternative choices |
@@ -47,17 +51,18 @@ integrity blades and explicit conduct findings on other blades.
 | Seal | Means |
 |---|---|
 | Sigillum integrum · intact | no integrity flag survived the agent's judgement |
-| Sigillum dubium · questioned | inspect the evidence, leading explanation and next test |
+| Sigillum dubium · questioned | something in the numbers or the presentation needs explaining |
 | Sigillum fractum · broken | serious flags: numbers that cannot be true, data or versions bent toward the conclusion |
 
 A paper can be fragile with an intact seal (honest but over-sold), or robust with a questioned seal (the
 result holds, but something in the presentation needs explaining). A deep integrity wound also floors the
-fragility score at 45, because a result you cannot trust cannot be "grazed".
+fragility score at 45, because a result you cannot trust cannot be "grazed". A deep wound that names fabrication,
+alteration or copying floors it at 80.
 
 ## What a wound does and does not mean
 
 - **Text wounds** carry a verbatim quote, checked mechanically against the paper. If the quote was not found,
-  the current workflow excludes it from scoring. Read the quote: if it does not support the wound, discard it.
+  its weight is cut to a third. Read the quote: if it does not support the wound, discard it.
 - **Computation wounds** point at the script and output that produced them, in the case folder. Rerun them.
 - **Forum wounds** (Inversio, Theoria, Mundus) rest on the field brief: open `notes/field.md` and check the
   sources the agent relied on. They are arguments about the real world, and the right response to them is
@@ -67,10 +72,7 @@ fragility score at 45, because a result you cannot trust cannot be "grazed".
   manipulation, discretionary choices and processing errors.
 - **Palimpsestus** compares versions. Papers change for good reasons; the question is whether a change that
   favours the headline was disclosed.
-- **An impossible number can be a typo.** Check versions, formulas, dated logs, and decisions about omitted results.
-  Compare [separate mechanism hypotheses](mechanism-probabilities.md). A low p-value cannot measure intent.
-- The four evidence classes are confirmed error or act, credible concern, reasonable dispute, and insufficient
-  evidence. The last has zero weight. Only confirmed integrity issues or legacy findings can trigger the score
-  floor. A gap or a clean screen cannot establish the absence of misconduct.
-- A verified string match proves location only. The reviewer must authenticate sources and check context.
-  Read the generating script, command and outputs. Check the observed-run field separately.
+- **An impossible number can be a typo.** One is a slip. Several that all help the headline are a pattern: look at the
+  direction, then at who had to touch the file.
+- **"Not done yet"** in the evidence section lists what the hunt could not do, such as rerunning the headline. The ruling
+  stands on what it did do.

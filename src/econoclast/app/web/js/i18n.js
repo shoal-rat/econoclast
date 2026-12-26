@@ -27,8 +27,8 @@ const S = {
     plea_title: "The Sicarius asks for your help", plea_drop: "Drop the file here",
     plea_url: "…or a link", plea_send: "Hand it over", plea_decline: "I can't get it",
     drop_hint: "Drop a paper anywhere", running: "hunting", done: "judged", failed: "failed",
-    aborted: "called off", interrupted: "interrupted", starting: "setting out", new: "new",
-    read_tabula: "Read the Tabula", replay: "Replay the hunt", open_html: "Open the HTML report",
+    aborted: "called off", interrupted: "interrupted", starting: "setting out", new: "new", attached: "hunting over MCP",
+    read_tabula: "Read the Tabula", replay: "Replay the hunt", open_html: "Open the HTML report", open_pdf: "Open the PDF report", pdf_failed: "The PDF report could not be made.",
     reveal: "Show the case folder", back: "Back to the atrium", new_hunt: "New hunt",
     headline: "Verdict", assessment: "Assessment", the_decree: "The decree", w_title: "Wounds",
     p_title: "Parried", viae_title: "A thousand roads", spec_title: "The mirror (reproduction)",
@@ -53,16 +53,16 @@ const S = {
     retry_wait: "Connection lost · trying again in", act_resume: "Taking up the hunt again", act_wait: "Waiting for the connection",
     fail_network: "The connection to the model service dropped and did not come back.",
     fail_limit: "The agent reached its usage limit. Resume once it resets.",
-    batch_priority: "Priority", batch_confirmed: "Confirmed findings",
+    batch_priority: "Deep wounds", ruling: "Fraud ruling",
     batch_astra: "GPT-6.3-Astra Max · send supplied files to Codex for review, no web research",
-    batch_research: "GPT-6.3-Astra Max · web search, downloads, Python packages and isolated Mac runs",
+    batch_research: "GPT-6.3-Astra Max · full web access, browser, downloads and every tool",
     batch_packages: "Replication folders (optional)",
     batch_folder_hint: "Choose a folder for each paper. Its contents will be copied into that case. Check the pairings after editing the list.",
     batch_folder_pick: "Choose folder…", batch_folder_change: "Change…", batch_folder_remove: "Remove",
     batch_folder_error: "The folder selection is unavailable or no longer matches the paper. Choose it again.",
     local_screen: "Local file checks only · no agent, network or verdict", screened: "Screened",
     visited_stations: "Stations visited", provisional: "Provisional report",
-    limited_evidence: "Limited evidence", withdrawn_verdict: "Assessment withdrawn",
+    withdrawn_verdict: "Assessment withdrawn",
     tool_permission: "Local tools need permission",
     fail_tool_permission: "The CLI could not call Arsenal. Check its permissions before resuming.",
     model_unavailable: "Model unavailable for this account",
@@ -99,7 +99,8 @@ const S = {
     tool_fetch_dataset: "Downloading the data", tool_public_series: "Pulling public data", tool_inspect_dataset: "Inspecting the data",
     tool_fabrica_build: "Building the quant workshop", tool_fabrica_run: "Running code in the workshop",
     tool_reproduce: "Recording the reproduction", tool_audit_code: "Auditing the authors' code",
-    tool_forensics_data: "Checking for data anomalies", tool_mille_viae: "Running a thousand specifications",
+    tool_forensics_data: "Checking for data anomalies", tool_table_forensics: "Testing whether the table can be true",
+    tool_match_source: "Comparing with another source", tool_audit_selection: "Putting the left-out countries back", tool_mille_viae: "Running a thousand specifications",
     tool_inflict_wound: "Recording a wound", tool_parry: "Recording a parry", tool_plea: "Asking you for help",
     tool_pronounce_verdict: "Pronouncing the verdict",
     cl_working: "working", cl_thinking: "thinking", cl_long: "long step", cl_quiet: "quiet for", cl_done: "finished", cl_stopped: "stopped", seal: "Seal", field_brief: "field brief", data_screen: "data screen", paper_screen: "paper screen",
@@ -107,7 +108,8 @@ const S = {
     data_steps: "data steps", files: "files", integrity: "Integrity", real_world: "The real world",
     claimed: "The mechanism the paper claims", real: "How the real actors behave", institutions: "Institutions and timing",
     magnitudes: "Magnitudes", theory: "Theory", rivals: "Rival explanations", sources: "Sources",
-    integrity_note: "Assess conduct, attribution and intent separately in the private record.",
+    table_screen: "table check", match_check: "borrowed work", match_hits: "matches", match_none: "nothing shared",
+    selection_check: "sample choice", selection_picked: "hand-picked", selection_fair: "holds without them",
   },
   zh: {
     brand_sub: "拉文纳", archive: "卷宗", prologue: "序幕", skip: "跳过 ›",
@@ -135,8 +137,8 @@ const S = {
     plea_title: "刺客向你求援", plea_drop: "把文件拖到这里",
     plea_url: "……或者给一个链接", plea_send: "交给他", plea_decline: "我也拿不到",
     drop_hint: "把论文拖进窗口任意位置", running: "行刺中", done: "已裁决", failed: "失败",
-    aborted: "已召回", interrupted: "已中断", starting: "出发中", new: "新建",
-    read_tabula: "阅读判词", replay: "重放这次行刺", open_html: "打开 HTML 报告",
+    aborted: "已召回", interrupted: "已中断", starting: "出发中", new: "新建", attached: "通过 MCP 行刺中",
+    read_tabula: "阅读判词", replay: "重放这次行刺", open_html: "打开 HTML 报告", open_pdf: "打开 PDF 报告", pdf_failed: "没能生成 PDF 报告。",
     reveal: "打开案卷文件夹", back: "回到中庭", new_hunt: "新的行刺",
     headline: "裁决", assessment: "评述", the_decree: "诏书", w_title: "伤口",
     p_title: "被挡下的刀", viae_title: "千条道路", spec_title: "铜镜（复现）",
@@ -161,16 +163,16 @@ const S = {
     retry_wait: "连接中断 · 重试倒计时", act_resume: "重新出击", act_wait: "等待网络恢复",
     fail_network: "与模型服务的连接中断了，没有恢复。",
     fail_limit: "模型用量已达上限，额度恢复后再点继续。",
-    batch_priority: "优先复核", batch_confirmed: "已证实问题",
+    batch_priority: "重伤", ruling: "造假判定",
     batch_astra: "GPT-6.3-Astra Max · 仅用所选材料，提交给 Codex 审计，不检索网络",
-    batch_research: "GPT-6.3-Astra Max · 联网下载、搭建案内环境、转换数据及隔离执行投稿代码（脚本离线）",
+    batch_research: "GPT-6.3-Astra Max · 全程联网：搜索、浏览器、下载，全部工具可用",
     batch_packages: "复现包文件夹（可选）",
     batch_folder_hint: "可为每篇论文单独选择文件夹，文件夹内容将复制到对应案卷。编辑列表后请核对每篇论文的附件。",
     batch_folder_pick: "选择文件夹…", batch_folder_change: "更换…", batch_folder_remove: "移除",
     batch_folder_error: "文件夹不可用或已与论文不匹配，请重新选择。",
     local_screen: "仅本地文件初筛 · 不联网、不调用模型、不作裁决", screened: "已初筛",
     visited_stations: "已到访站点", provisional: "临时报告",
-    limited_evidence: "证据有限", withdrawn_verdict: "结论已撤回",
+    withdrawn_verdict: "结论已撤回",
     tool_permission: "本地审计工具未获授权",
     fail_tool_permission: "CLI 无法调用本地审计工具，请在续跑前核实授权。",
     model_unavailable: "当前账号不可用此模型",
@@ -204,14 +206,16 @@ const S = {
     tool_novacula: "用奥卡姆剃刀削模型", tool_search_literature: "检索文献", tool_check_references: "核查参考文献",
     tool_find_data_links: "寻找数据", tool_fetch_dataset: "下载数据", tool_public_series: "拉取公开数据", tool_inspect_dataset: "检查数据",
     tool_fabrica_build: "搭建量化工坊", tool_fabrica_run: "在工坊里运行代码", tool_reproduce: "记录复现结果",
-    tool_audit_code: "审计作者代码", tool_forensics_data: "筛查数据异常", tool_mille_viae: "跑上千种设定",
+    tool_audit_code: "审计作者代码", tool_forensics_data: "筛查数据异常", tool_table_forensics: "核算表格能否成立", tool_match_source: "与其他来源比对",
+    tool_audit_selection: "补回被漏掉的样本", tool_mille_viae: "跑上千种设定",
     tool_inflict_wound: "记下一道伤口", tool_parry: "记下一次格挡", tool_plea: "向你求援", tool_pronounce_verdict: "宣读裁决",
     cl_working: "工作中", cl_thinking: "思考中", cl_long: "长步骤", cl_quiet: "已安静", cl_done: "已完成", cl_stopped: "已停止", seal: "封印", field_brief: "现实简报", data_screen: "数据筛查", paper_screen: "论文筛查",
     code_audit: "代码审计", rewritten: "处改写", removed: "处删除", added: "处新增", changed: "处改动",
     data_steps: "处数据操作", files: "个文件", integrity: "诚信", real_world: "真实世界",
     claimed: "论文声称的机制", real: "真实的人如何行事", institutions: "制度与时序",
     magnitudes: "数量级", theory: "理论", rivals: "竞争性解释", sources: "资料来源",
-    integrity_note: "私人报告分别核查行为、责任归属和故意。",
+    table_screen: "表格核算", match_check: "抄袭比对", match_hits: "处雷同", match_none: "没有雷同",
+    selection_check: "样本挑选", selection_picked: "有意挑选", selection_fair: "补回后依然成立",
   },
 };
 
@@ -227,6 +231,11 @@ export function setLang(l) {
   document.querySelectorAll("[data-i18n-ph]").forEach((el) => { el.placeholder = t(el.dataset.i18nPh); });
 }
 export function t(key) { return (S[lang] && S[lang][key]) || S.en[key] || key; }
+export function screenName(code) {
+  const names = world?.screens?.[code];
+  return names ? names[lang === "zh" ? 1 : 0] : code.replaceAll("-", " ");
+}
+
 export function regionLabel(code) { return t(`region_${code || "unknown"}`).replace(/^region_/, ""); }
 export function attemptLabel(n) { return lang === "zh" ? `第 ${n} 次出击` : `attempt ${n}`; }
 

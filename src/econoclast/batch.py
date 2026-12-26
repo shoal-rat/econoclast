@@ -76,27 +76,27 @@ def _write(batch: dict) -> None:
              "<style>body{font:16px system-ui;margin:4%;color:#14254b}td,th{padding:.7em;text-align:left;"
              "border-bottom:1px solid #ccc;overflow-wrap:anywhere}table{width:100%;border-collapse:collapse}</style>",
              f"<h1>Econoclast · {batch['id']}</h1>",
-             "<p>按输入顺序 · 分数表示结论脆弱性，不判断研究者动机。"
-             " Input order · fragility is a screening aid. Check each report and its limitations.</p>",
-             "<table><tr><th>#</th><th>论文 / Paper</th><th>状态 / Status</th>"
-             "<th>需核对 / Gaps</th><th>报告 / Report</th></tr>"]
+             "<table><tr><th>#</th><th>论文 / Paper</th><th>造假判定 / Ruling</th><th>状态 / Status</th>"
+             "<th>报告 / Report</th></tr>"]
     for i, row in enumerate(batch["rows"], 1):
         link = ""
         if row.get("report"):
             if isinstance(row.get("score"), (float, int)):
                 link = f"{row['score']:.1f} / 100 · "
             link += f'<a href="{html.escape(row["report"])}">Tabula</a>'
-        counts = row.get("classes", {})
-        detail = " · ".join(f"{key} × {count}" for key, count in counts.items())
-        if row.get("limited"):
-            detail = f"证据有限 / Limited evidence · {detail}"
+            if (home() / "cases" / str(row.get("case_id")) / "tabula.pdf").is_file():
+                link += f' · <a href="{html.escape(row["report"].removesuffix("html"))}pdf">PDF</a>'
+        ruling = row.get("ruling") or {}
+        verdict = f"<b>{html.escape(ruling['zh'])} / {html.escape(ruling['en'])}</b>" if ruling else ""
+        if ruling.get("confidence") is not None:
+            verdict += f" {ruling['confidence']:.0%}"
+        detail = row.get("error", "")
         if row.get("priority"):
-            detail = f"优先复核 / Priority × {row['priority']} · {detail}"
+            detail = f"{row['priority']} 道重伤 / deep wounds"
         if row.get("flags") is not None:
-            detail = f"{row['flags']} 待核候选 / candidates"
-        lines.append(f"<tr><td>{i}</td><td>{html.escape(row['paper'])}</td><td>{html.escape(row['status'])}"
-                     f"<br><small>{html.escape(detail)}</small></td>"
-                     f"<td>{html.escape(row.get('error', '') or ', '.join(row.get('gaps', [])))}</td><td>{link}</td></tr>")
+            detail = f"{row['flags']} 处异常 / flags"
+        lines.append(f"<tr><td>{i}</td><td>{html.escape(row['paper'])}</td><td>{verdict}</td>"
+                     f"<td>{html.escape(row['status'])}<br><small>{html.escape(detail)}</small></td><td>{link}</td></tr>")
     tmp = root / "index.tmp"
     tmp.write_text("\n".join(lines + ["</table>"]), encoding="utf-8")
     tmp.replace(root / "index.html")
@@ -222,7 +222,7 @@ def start(batch_id: str, *, detached: bool = False, jobs: int = 1) -> dict:
         if batch["status"] in ACTIVE or batch["status"] == "done":
             return batch
         if not 1 <= jobs <= 3 or (jobs > 1 and not batch.get("astra_max")):
-            raise ValueError("Use 1 job or 2–3 simultaneous Astra Max supplied-file cases")
+            raise ValueError("Use 1 job, or 2–3 simultaneous Astra Max cases")
         batch["jobs"] = jobs
         (root / "pause").unlink(missing_ok=True)
         pid = os.getpid()
@@ -247,8 +247,7 @@ def _refresh(row: dict, case: Case) -> None:
             row.update(status="failed", error="missing_report")
             return
         row.update(report=f"../../cases/{case.id}/tabula.html", score=verdict.get("fragility", {}).get("score"),
-                   classes=verdict.get("audit", {}).get("classes", {}),
-                   limited=bool(verdict.get("fragility", {}).get("limited")),
+                   ruling=verdict.get("ruling") or {},
                    priority=len(verdict.get("audit", {}).get("priority", [])),
                    gaps=verdict.get("audit", {}).get("gaps", []))
     elif meta.get("failure"):
@@ -274,7 +273,7 @@ def _screen(case: Case, row: dict) -> None:
     row.pop("error", None)
     flags = case.meta()["screen"]["flags"]
     row.update(status="screened", flags=len(flags), report=f"../../cases/{case.id}/tabula.html",
-               gaps=[f"{len(flags)} candidates · local only"])
+               gaps=[])
 
 
 def _one(row: dict, batch: dict) -> None:

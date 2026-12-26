@@ -71,6 +71,7 @@ def hunt(
     import signal
 
     from econoclast.case.store import Case
+    from econoclast.config import Settings
     from econoclast.sicarius import Hunt, NoAgent
 
     if case_dir:
@@ -98,6 +99,11 @@ def hunt(
 
     if not paper:
         console.print("[red]Name a paper:[/] econoclast hunt https://arxiv.org/abs/... (or a file path)")
+        raise typer.Exit(2)
+    if research:
+        backend = Settings.load().choose_backend(backend)
+    elif backend == "claude":
+        console.print("[red]--no-research needs Codex:[/] its sandbox is what keeps the agent offline")
         raise typer.Exit(2)
     local = Path(paper).expanduser()
     case = Case.create(paper=str(local.name if local.exists() else paper), claim=claim, lang=lang,
@@ -145,11 +151,14 @@ def batch(
 ) -> None:
     """Audit each paper in its own case. Review and authorize all inputs before running a batch."""
     from econoclast import batch as queue
+    from econoclast.config import Settings
 
     try:
         if bool(source) == bool(resume_id):
             raise ValueError("Supply either SOURCE or --resume ID.")
         if source:
+            if astra_max is None and research is None and not screen:
+                backend = Settings.load().choose_backend(backend)
             if astra_max is None:
                 astra_max = not screen and backend != "claude"
             if research is None:
@@ -234,7 +243,7 @@ def _follow(case, h, *, resume: str = "", seen: int = 0) -> None:  # noqa: ANN00
     if v:
         f = v["fragility"]
         console.print(f"\n[bold #c9a23a]{f['band_latin']}[/] · {f['band_en']} · fragility "
-                      f"[bold]{f['score']}[/]/100\nReport: {case.path('tabula.html')}")
+                      f"[bold]{f['score']}[/]/100\nReport: {case.path('tabula.pdf')}\n        {case.path('tabula.html')}")
 
 
 def _print_event(case, ev: dict) -> None:  # noqa: ANN001

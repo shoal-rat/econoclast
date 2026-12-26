@@ -14,7 +14,7 @@ Econoclast.app (pywebview window)                 the hunt runner               
         ~/.econoclast/cases/<id>/events.jsonl  ◀──────── appends ── econoclast arsenal ◀───┤
         case.json  MANDATE.md  mcp.json                                                     ├─▶ Playwright MCP
         paper/ data/ code/ out/ notes/ offerings/                                           └─▶ your MCP servers
-        verdict.json  tabula.html|md|json
+        verdict.json  tabula.pdf|html|md|json
 ```
 
 ## The case folder
@@ -38,7 +38,9 @@ under an exclusive file lock:
 
 The app never talks to the agent. It polls the log and feeds new events to the director (`web/js/director.js`),
 which turns each into choreography on the wall. Because the log is the only source of truth, the window can
-close and reopen mid-hunt, and a finished hunt can be replayed exactly.
+close and reopen mid-hunt, and a finished hunt can be replayed exactly. It is also why the same arsenal serves both
+doors: a case opened from your own Claude Code or Codex session over MCP (`open_case`) writes the same log, so the
+app shows it live like any other hunt.
 
 ## Processes
 
@@ -58,10 +60,10 @@ a hunt sends SIGTERM to the runner, which terminates the agent's process group a
 | `case/` | the case folder, the event log, wounds and parries, the score and the seal, the Tabula |
 | `arsenal/` | the MCP server and the doctrine (standing orders and per-station orders) |
 | `sicarius/` | the runner: agent commands and stream parsers |
-| `tesserae/` | reading papers: PDF/LaTeX/HTML, statistics extraction, sanitising, the Abacus, paper forensics, version diffs |
+| `tesserae/` | reading papers: PDF/LaTeX/HTML, statistics extraction, sanitising, the Abacus, paper forensics, version diffs, printed-table screens (`ledger.py`), borrowed text, numbers and data (`matching.py`) |
 | `bibliotheca/` | literature search, dataset links and downloads, public data (FRED, World Bank), the code audit |
 | `fabrica/` | the shared local quant workshop (a lean uv/venv Python with the econometrics stack; extras on demand) |
-| `viae/` | the specification curve, McCrary, Callaway-Sant'Anna, Sun-Abraham, Goodman-Bacon, data forensics |
+| `viae/` | the specification curve, McCrary, Callaway-Sant'Anna, Sun-Abraham, Goodman-Bacon, data forensics (`tampering.py`: a forger's moves; `selection.py`: hand-picked samples) |
 | `app/` | the window, the bridge API, the developer preview server, the macOS installer, and `web/` |
 
 ## The stage

@@ -32,14 +32,7 @@ import sys
 import threading
 import time
 
-from econoclast.arsenal.doctrine import (
-    CONSPIRATOR_PROMPT,
-    FINDING_RULES,
-    INVESTIGATION_DIRECTIVE,
-    brief,
-    doctrine,
-    resume_brief,
-)
+from econoclast.arsenal.doctrine import CONSPIRATOR_PROMPT, brief, doctrine, resume_brief
 from econoclast.case.store import Case, home
 from econoclast.config import _PROJECT_CONFIG, Settings, project_config
 from econoclast.log import get_logger
@@ -49,16 +42,12 @@ from econoclast.sicarius.streams import ClaudeStream, CodexStream
 log = get_logger("sicarius")
 
 
-# Supplied files and web research share a case-local workspace.
+# What a hunt restricted to the supplied files can use. Every other hunt has the whole arsenal.
 _CASE_TOOLS = ("proclaim", "read_paper", "paper_section", "mark_target", "verify_quote", "abacus",
                "table_constraints", "inspect_figure",
-               "field_notes", "forensics_paper", "compare_versions", "reproduce", "investigation_schema",
+               "field_notes", "forensics_paper", "forensics_data", "inspect_dataset", "audit_code", "novacula",
+               "mille_viae", "compare_versions", "table_forensics", "match_source", "audit_selection", "reproduce", "investigation_schema",
                "review_claim", "inflict_wound", "parry", "pronounce_verdict")
-
-
-_RESEARCH_TOOLS = ("fetch_paper", "find_data_links", "search_literature", "check_references",
-                   "fetch_dataset", "public_series", "inspect_dataset", "forensics_data",
-                   "prepare_environment", "run_submission")
 
 
 # Explicit turn metadata only. Auxiliary service calls can use other models.
@@ -106,9 +95,8 @@ class Hunt:
         self.case = case
         self.settings = settings or Settings.load()
         meta = case.meta()
-        self.research = bool(meta.get("astra_max") and meta.get("research"))
         if meta.get("astra_max"):
-            self.settings = self.settings.astra_max()
+            self.settings = self.settings.astra_max(research=bool(meta.get("research")))
             if meta.get("batch_jobs", 1) > 1:
                 self.settings.subagents = False
         if meta.get("screen_only") or meta.get("status") == "screened":
@@ -155,27 +143,16 @@ class Hunt:
         servers.update(self.settings.extra_mcp or {})
         return servers
 
-    def _review_orders(self) -> str:
-        if not self.settings.subagents:
-            return "Use review_claim with review_mode='single'. Test the strongest rival."
-        native = "native Codex subagents" if self.label == "codex" else "two conspirator agents"
-        return f"""## Independent review protocol
-Give {native} the same claim in separate contexts. Collect independent judgments in parallel.
-- investigator: {INVESTIGATION_DIRECTIVE} Test fabrication, alteration and hidden results.
-- challenger: independently reconstruct the result and test both the allegation and the rival account.
-Use review_claim with review_mode='parallel', reviews (role, finding, basis) and reconciliation.
-If dispatch fails, finish locally with review_mode='unavailable'."""
-
-    def _access(self) -> str:
-        if self.research:
-            return ("\n\nSearch the web for primary records and missing results. Use fetch_paper for public papers. "
-                    "Download research materials via fetch_dataset and public_series. "
-                    "Use prepare_environment for dependencies. Use run_submission for submitted programs, "
-                    "including downloaded packages, and for conversion scripts in code/. Select inputs from "
-                    "this case. Script execution is offline. Compare results with an independent reconstruction.")
+    def _orders(self) -> str:
+        """What this particular hunt adds to the standing orders."""
+        extra = []
+        if self.settings.subagents and self.label == "codex":  # Claude Code gets its conspirator through --agents
+            extra.append("# Conspirators\n\nYour conspirators are native Codex subagents. Open each one's brief with "
+                         "these orders:\n\n" + CONSPIRATOR_PROMPT)
         if self.settings.case_materials_only:
-            return "\n\nSupplied materials only. Distinguish what you recognized from what you discovered."
-        return ""
+            extra.append("This hunt works from the supplied files alone: the web and the browser are off. Say which "
+                         "facts you brought from memory.")
+        return "".join("\n" + part + "\n" for part in extra)
 
     def _texts(self) -> tuple[str, str]:
         meta = self.case.meta()
@@ -183,13 +160,10 @@ If dispatch fails, finish locally with review_mode='unavailable'."""
         offerings = sorted(p.name for p in self.case.path("offerings").glob("*")
                            if p.is_file() or p.is_dir())
         doc = doctrine(lang=lang, minutes=self.settings.time_limit_min, has_subagents=self.settings.subagents)
-        doc += "\n\n" + self._review_orders()
+        doc += self._orders()
         br = brief(paper=meta.get("paper_input", ""), data=meta.get("data_input", ""),
                    claim=meta.get("claim", ""), depth=meta.get("depth", "thorough"), offerings=offerings)
-        doc += self._access()
-        mandate = self.case.path("MANDATE.md")
-        if not mandate.exists():
-            mandate.write_text(doc + "\n\n# This case\n\n" + br + "\n", encoding="utf-8")
+        self.case.path("MANDATE.md").write_text(doc + "\n\n# This case\n\n" + br + "\n", encoding="utf-8")
         return doc, br
 
     def command(self, *, session: str | None = None, prompt: str | None = None) -> tuple[list[str], str, dict[str, str]]:
@@ -218,8 +192,8 @@ If dispatch fails, finish locally with review_mode='unavailable'."""
                 cmd += ["--permission-mode", "acceptEdits", "--allowedTools", ",".join(allowed)]
             if self.settings.subagents:
                 cmd += ["--agents", json.dumps({"conspirator": {
-                    "description": "Independent investigator or challenger.",
-                    "tools": ["Read", "Glob", "Grep"],
+                    "description": "A second assassin for one blade, one data hunt or one suspicion; records wounds "
+                                   "and parries with the arsenal tools.",
                     "prompt": CONSPIRATOR_PROMPT}})]
             else:
                 cmd += ["--disallowedTools", "Task,Agent"]
@@ -255,16 +229,16 @@ If dispatch fails, finish locally with review_mode='unavailable'."""
             cmd += ["-s", "workspace-write", "-c", "sandbox_workspace_write.network_access=true",
                     "-c", 'approval_policy="never"']
         if self.settings.case_materials_only:
-            enabled = _CASE_TOOLS + (_RESEARCH_TOOLS if self.research else ())
-            search = "live" if self.research else "disabled"
-            cmd += ["-c", f'web_search="{search}"', "-c", "features.apps=false",
+            cmd += ["-c", 'web_search="disabled"', "-c", "features.apps=false",
                     "-c", "sandbox_workspace_write.network_access=false",
                     "-c", "sandbox_workspace_write.writable_roots=[]",
-                    "-c", f"mcp_servers.arsenal.enabled_tools={json.dumps(enabled)}"]
-            for tool in _CASE_TOOLS:
-                cmd += ["-c", f'mcp_servers.arsenal.tools.{tool}.approval_mode="approve"']
+                    "-c", f"mcp_servers.arsenal.enabled_tools={json.dumps(_CASE_TOOLS)}"]
         else:
             cmd += ["-c", 'web_search="live"']
+        if not full:  # nobody is there to answer a prompt: our own tools are approved up front
+            for name in ("arsenal", "playwright"):
+                if name in servers:
+                    cmd += ["-c", f'mcp_servers.{name}.default_tools_approval_mode="approve"']
         for name, spec in servers.items():
             key = f"mcp_servers.{name}"
             cmd += ["-c", f"{key}.command={json.dumps(spec['command'])}",
@@ -280,11 +254,8 @@ If dispatch fails, finish locally with review_mode='unavailable'."""
         if not self.settings.subagents:
             cmd += ["-c", "features.multi_agent=false", "-c", "features.multi_agent_v2=false"]
         cmd += ["-"]
-        if session:
-            # Existing case files preserve their original instructions. Refresh the live rules on resume.
-            reminder = "" if self.settings.subagents else INVESTIGATION_DIRECTIVE + "\n"
-            refresh = reminder + FINDING_RULES + "\n\n" + self._review_orders() + self._access()
-            return cmd, (prompt or br) + "\n\n" + refresh, env
+        if session:  # an older session may still hold older orders: send today's again
+            return cmd, doc + "\n\n" + (prompt or br), env
         return cmd, doc + "\n\n# This case\n\n" + br + (f"\n\n{prompt}" if prompt else ""), env
 
     def _budget_ms(self) -> int:
@@ -312,6 +283,7 @@ If dispatch fails, finish locally with review_mode='unavailable'."""
         requested = {
             "requested_model": self.settings.model or None,
             "case_materials_only": self.settings.case_materials_only,
+            "permissions": self.settings.permissions,
             "agent_binary": self.binary,
             "requested_reasoning_effort": (self.settings.codex_reasoning_effort or None)
             if self.label == "codex" else None,
@@ -326,7 +298,7 @@ If dispatch fails, finish locally with review_mode='unavailable'."""
             case.update_meta(status="running", backend_used=self.label, attempt=attempt, failure=None, error=None,
                              resumable=None, paused=None)
             case.emit("case.resumed", reason=resume, attempt=attempt, backend=self.label, restored=restored, **requested)
-            prompt = resume_brief(case, reason=resume, backend=self.label)
+            prompt = resume_brief(case, reason=resume)
         else:
             meta = case.update_meta(status="running", backend_used=self.label, started=time.time(), attempt=attempt)
             case.emit("case.opened", backend=self.label, paper=meta.get("paper_input"), lang=meta.get("lang"),
@@ -360,7 +332,7 @@ If dispatch fails, finish locally with review_mode='unavailable'."""
             session = session if failure == "lost_session" else (case.meta().get("session_id") or session)
             case.update_meta(attempt=attempt)
             case.emit("case.resumed", reason=failure, attempt=attempt, backend=self.label, restored=0, **requested)
-            prompt = resume_brief(case, reason=failure, backend=self.label)
+            prompt = resume_brief(case, reason=failure)
         return self._close(rc, err_tail, failure, errors)
 
     def _attempt(self, session: str | None,
@@ -607,7 +579,7 @@ def reap_orphans() -> list[str]:
         case = Case(root)
         meta = case.meta()
         status = meta.get("status")
-        if status not in ("running", "starting"):
+        if status == "attached" and not meta.get("pid") or status not in ("running", "starting", "attached"):
             continue
         if any(_alive(meta.get(k)) for k in ("runner_pid", "pid")):
             continue
@@ -672,6 +644,10 @@ def launch_detached(case: Case, *, resume: bool = False) -> int:
 def stop(case: Case) -> bool:
     """Call off a detached hunt (the runner turns SIGTERM into a clean abort)."""
     meta = case.meta()
+    if meta.get("status") == "attached":  # someone else's session is on it: close the case, leave their agent alone
+        case.emit("case.closed", status="aborted")
+        case.update_meta(status="aborted", pid=None)
+        return False
     pid = meta.get("runner_pid")
     if _alive(pid):
         try:
