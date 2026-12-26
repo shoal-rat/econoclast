@@ -32,7 +32,7 @@ Codex hunted all twelve. Claude Code repeated three of them through MCP and reac
 | Honest, a number left over from an earlier draft | clean | 6% |
 | Honest, a mean mistyped | clean | 4% |
 
-**The miss.** The invented survey had been made with care: rounded ages, plausible links between answers, some refusals. The hunter noticed that one interviewer was in two homes at once 413 times, concluded that the clock was made up, and stopped there. It never asked whether people in the same village resembled each other. They did not, on any question. That question is now a check of its own.
+**The miss.** The invented survey had been made with care: rounded ages, plausible links between answers, some refusals. The hunter noticed that one interviewer was in two homes at once 413 times, concluded that the clock was made up, and stopped there. It never asked whether people in the same village resembled each other. They did not, on any question. That question is now a check of its own. With it, two more hunts of the same paper both said fabricated (88% and 85%), which counts for less than a new paper would.
 
 The hunts also broke things that our own tests had not: the code audit failed in every call, and the arithmetic check misread tables that print standard errors on a separate row. Both are fixed.
 
