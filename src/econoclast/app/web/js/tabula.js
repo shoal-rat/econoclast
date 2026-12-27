@@ -51,6 +51,7 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
         '</h2>' + evidenceList(d.audit_lines) : ""}
       ${pending && !wounds.length ? "" : `<h2>${t("w_title")} (${wounds.length})</h2>
         ${wounds.length ? wounds.map(woundCard).join("") : `<p>${t("none_yet")}</p>`}`}
+      ${(d.evidence || []).map((x) => `<p>${t("marked_copy")} (${x.rows} ${t("rows")}): <span class="art" data-p="${escapeHtml(x.file)}">${escapeHtml(x.file)}</span></p>`).join("")}
       ${parries.length ? `<h2>${t("p_title")}</h2>${parries.map((p) =>
         `<div class="pcard"><b>${bladeName(p.blade).latin}</b>${escapeHtml(p.note)}</div>`).join("")}` : ""}
       ${d.viae && d.viae.summary ? `<h2>${t("viae_title")}</h2><canvas id="viae-chart" width="1400" height="420"></canvas>
@@ -59,6 +60,8 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
         `<p><b>${escapeHtml(s.what)}</b>: ${t("paper_val")} ${s.paper_value} · ${t("ours")} ${s.reproduced_value} — ${t(s.verdict)}${s.note ? ` (${escapeHtml(s.note)})` : ""}</p>`).join("")}` : ""}
       ${v.change_my_mind ? `<h2>${t("change")}</h2><p>${escapeHtml(v.change_my_mind)}</p>` : ""}
       ${!pending && !d.audit?.withdrawn && (v.survived || []).length ? `<h2>${t("survived")}</h2><ul>${v.survived.map((s) => `<li>${escapeHtml(s)}</li>`).join("")}</ul>` : ""}
+      ${v.public_comment ? `<h2>${t("public_note")}</h2><blockquote class="pubnote" style="white-space:pre-line">${escapeHtml(v.public_comment)}</blockquote>
+        <button class="ghost" id="tb-copy">${t("copy")}</button>` : ""}
       ${d.final ? `<h2>${t("final_msg")}</h2><div class="final-msg md">${md(d.final)}</div>` : ""}
     </article>
   </div>`;
@@ -72,6 +75,12 @@ export function renderTabula(root, d, { assets, onBack, onReplay, onResume, demo
   $("#tb-back").onclick = onBack;
   $("#tb-replay").onclick = onReplay;
   if (onResume) $("#tb-resume").onclick = onResume;
+  if (v.public_comment) $("#tb-copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(v.public_comment); toast(t("copied")); } catch {
+      getSelection().selectAllChildren($(".pubnote"));
+      if (document.execCommand("copy")) toast(t("copied"));
+    }
+  };
   if (!demo) {
     $("#tb-pdf").onclick = async () => { if (!(await api.open_pdf(d.id)).ok) toast(t("pdf_failed")); };
     $("#tb-html").onclick = () => api.open_external(d.id, "tabula.html");

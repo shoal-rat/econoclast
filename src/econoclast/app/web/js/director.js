@@ -16,7 +16,7 @@ const ARSENAL_GLYPH = { fetch_paper: "navis", read_paper: "scroll", mark_target:
   fabrica_run: "sica", reproduce: "libra", mille_viae: "libra", plea: "scroll", pronounce_verdict: "libra",
   field_notes: "res2/map", novacula: "res2/weights", forensics_paper: "res2/weights", forensics_data: "res2/weights",
   compare_versions: "res2/map", audit_code: "codex", table_forensics: "res2/weights", match_source: "res2/map",
-  audit_selection: "res2/weights" };
+  audit_selection: "res2/weights", plant_fakes: "res2/weights", mark_evidence: "codex" };
 const FORENSIC_BLADES = ["abacus", "falsum", "fucus", "palimpsestus"];
 
 // Where things stand on each wall (1600x900 stage coordinates; y is the feet line).
@@ -381,6 +381,15 @@ export class Director {
       this.st.float(sic.x + 120, sic.y - 450, `CANISTRUM · ${ev.used}/${ev.available} · ${ev.suspect ? t("selection_picked") : t("selection_fair")}`,
         ev.suspect ? "red" : "green");
       this.st.pose("sic", "read");
+    } else if (ev.about === "planted" && !instant) {
+      const sic = this.sic();
+      this.st.float(sic.x + 120, sic.y - 450, `FALSUM · ${ev.n_seen}/${ev.n_tried} ${t("planted_seen")}`, ev.n_seen < ev.n_tried ? "white" : "green");
+      this.st.pose("sic", "read");
+    } else if (ev.about === "evidence" && !instant) {
+      const sic = this.sic();
+      this.st.float(sic.x + 120, sic.y - 450, `FALSUM · ${ev.rows} ${t("rows")}`, "red");
+      this.st.pose("sic", "read");
+      sfx.play("scroll");
     } else if (["forensics", "versions", "code"].includes(ev.about) && !instant) {
       const sic = this.sic();
       const txt = ev.about === "forensics" ? `FALSUM · ${ev.n_flags} ${t("flags")}`

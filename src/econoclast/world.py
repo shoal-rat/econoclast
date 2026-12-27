@@ -261,6 +261,8 @@ SCREENS: dict[str, tuple[str, str]] = {
     "noisy-copies": ("copies with noise added", "复制后加噪声"),
     "shifted-copies": ("copies with the outcome shifted", "复制后平移结果"),
     "generated": ("looks computer-generated", "像随机数生成"),
+    "seeded-generator": ("replayed from a known random seed", "固定随机种子生成的数"),
+    "live-random-formulas": ("random formulas in the workbook", "表里还留着随机公式"),
     "linked-columns": ("columns made from other columns", "由另一列推出"),
     "noise-on-a-grid": ("noise added to round numbers", "整数上加噪声"),
     "out-of-sequence": ("rows out of sequence", "行被挪动"),
@@ -279,6 +281,19 @@ SCREENS: dict[str, tuple[str, str]] = {
     "mean-out-of-range": ("mean outside its own range", "均值超出最小最大值"),
     "impossible-sd": ("SD impossible for its range", "标准差超出可能范围"),
     "standard-error": ("standard error does not follow from the SDs", "标准误与标准差对不上"),
+}
+
+# The forgeries planted in copies of a dataset, to learn what the screens would miss in it.
+PLANTS: dict[str, tuple[str, str]] = {
+    "paste-block": ("paste a block of values", "粘贴一段数据"),
+    "copy-rows": ("add copies of people", "复制整行，冒充新样本"),
+    "copy-noise": ("add copies with a little noise", "复制整行再加一点噪声"),
+    "copy-shift": ("add copies with a better outcome", "复制整行并调高结果"),
+    "switch-arms": ("switch people to the winning arm", "把人换到有利的一组"),
+    "type-over": ("type better outcomes over the real ones", "手工改高结果"),
+    "invent-rows": ("invent people", "凭空编造样本"),
+    "drop-rows": ("delete the people who hurt the result", "删掉不利的样本"),
+    "ruler": ("fill gaps with a straight line", "用直线补齐缺口"),
 }
 
 RULING_KEYS = tuple(r.key for r in RULINGS)
@@ -322,6 +337,7 @@ def as_dict() -> dict:
         "seals": [asdict(x) for x in SEALS],
         "fraud_kinds": [asdict(k) for k in FRAUD_KINDS],
         "screens": SCREENS,
+        "plants": PLANTS,
         "integrity_blades": list(INTEGRITY_BLADES),
         "severities": list(SEVERITIES),
         "severity_weight": SEVERITY_WEIGHT,

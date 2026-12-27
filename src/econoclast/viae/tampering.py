@@ -985,6 +985,28 @@ def fonts(path: str | Path, names: list[str] | None = None) -> list[dict]:
 
 
 # ---------------------------------------------------------------------- scan
+def _marks(evidence, rows: list[int], issue: str) -> list[dict]:  # noqa: ANN001
+    """Where a flag sits in the file: rows, columns, and a note or the rows it repeats. Spots that belong together share a
+    group."""
+    if isinstance(evidence, list) and evidence and isinstance(evidence[0], dict) and "repeated_at" in evidence[0]:
+        out = []
+        for g, b in enumerate(evidence):
+            (a, z), (c, e) = b["rows"], b["repeated_at"]
+            out += [{"rows": list(range(a, z + 1)), "columns": b["columns"], "same_as": f"{c}-{e}", "group": g},
+                    {"rows": list(range(c, e + 1)), "columns": b["columns"], "same_as": f"{a}-{z}", "group": g}]
+        return out
+    e = evidence if isinstance(evidence, dict) else {}
+    if e.get("pairs") and isinstance(e["pairs"], list):
+        return [{"rows": [int(a)], "columns": e.get("columns", []), "group": g, "twin_of": str(int(b))}
+                for g, p in enumerate(e["pairs"]) for a, b in (p[:2], p[1::-1])]
+    if isinstance(evidence, list) and evidence and "lines" in evidence[0]:
+        return [{"rows": line["rows"], "columns": [f["column"]], "note": issue, "group": g}
+                for g, f in enumerate(evidence) for line in f["lines"] if "rows" in line] or \
+            [{"rows": rows, "columns": [f["column"] for f in evidence], "note": issue, "group": 0}]
+    columns = e.get("columns") or ([e["column"]] if e.get("column") else [])
+    return [{"rows": sorted(set(rows)), "columns": [str(c) for c in columns], "note": issue, "group": 0}] if rows else []
+
+
 def pd_series(df, values: dict[int, float]):  # noqa: ANN001, ANN201
     """The formula's own value where the file breaks it, on the file's index."""
     import pandas as pd
@@ -994,7 +1016,8 @@ def pd_series(df, values: dict[int, float]):  # noqa: ANN001, ANN201
 
 def scan(df, *, treatment: str = "", outcome: str = "", id_cols: list[str] | None = None,  # noqa: ANN001
          path: str | Path = "") -> dict:
-    """Try every move a forger could have made. Row numbers count data rows from 0 (add 2 for a sheet with a header)."""
+    """Try every move a forger could have made. Row numbers count data rows from 0 (add 2 for a sheet with a header).
+    ``marks`` says where a flag sits, for the marked copy of the file."""
     df = df.reset_index(drop=True).iloc[:_MAX_ROWS]
     ids = [c for c in (id_cols or []) if c in df.columns]
     flags: list[dict] = []
@@ -1004,6 +1027,8 @@ def scan(df, *, treatment: str = "", outcome: str = "", id_cols: list[str] | Non
         effect = carried(df, rows or [], treatment, outcome)
         if effect:
             f["effect"] = effect
+        if marks := _marks(evidence, rows or [], issue):
+            f["marks"] = marks
         flags.append(f)
 
     if blocks := copied_blocks(df, ids):
@@ -1036,6 +1061,7 @@ def scan(df, *, treatment: str = "", outcome: str = "", id_cols: list[str] | Non
         flag("retyped-totals", "high" if neat else "medium",
              f"{f['column']} follows one exact formula of {', '.join(f['formula'])} in {f['rows_that_follow_it']} of {f['of']} rows "
              f"and breaks it in {f['broken']}" + (", every time by a round amount" if neat else ""), f, rows)
+        flags[-1]["beside"] = {f"{f['column']} by its own formula": {int(r): float(v) for r, v in restored.items()}}
     if flat := flat_changes(df, ids):
         worst = max(flat, key=lambda f: f["rows"])
         flag("flat-change", "high", f"the change from {worst['columns'][0]} to {worst['columns'][1]} is spread evenly between "

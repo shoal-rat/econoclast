@@ -70,7 +70,9 @@ def duplicates(df, id_cols: list[str] | None = None) -> dict:  # noqa: ANN001
     chance_near = n * (n - 1) / 2 * sum(all_agree / a for a in alike) if len(alike) < 200 else 0.0
     return {"rows": int(n), "blank_rows_left_out": int(blank.sum()), "exact_duplicate_rows": int(exact_mask.sum()), "near_duplicate_rows": int(near_mask.sum()),
             "pairs_expected_by_chance": round(chance, 3), "near_pairs_expected_by_chance": round(chance_near, 3),
-            "exact_pairs": exact, "pairs_one_answer_apart": one_off, "pairs_two_answers_apart": None if two_off is None else round(two_off)}
+            "exact_pairs": exact, "pairs_one_answer_apart": one_off, "pairs_two_answers_apart": None if two_off is None else round(two_off),
+            "_exact": [int(i) for i in np.flatnonzero(df.index.isin(sub.index[exact_mask]))[:2000]],
+            "_near": [int(i) for i in np.flatnonzero(df.index.isin(sub.index[near_mask]))[:2000]]}
 
 
 def last_digits(series) -> dict:  # noqa: ANN001
@@ -213,12 +215,14 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
     cols = [c for c in (columns or list(df.columns)) if c in df.columns]
     flags: list[dict] = []
     dup = duplicates(df, id_cols)
+    twins = {k: dup.pop("_" + k) for k in ("exact", "near")}
     one_off, two_off = dup["pairs_one_answer_apart"], dup["pairs_two_answers_apart"]
     if one_off and dup["near_duplicate_rows"] > max(5, 0.01 * dup["rows"], 4 * dup["near_pairs_expected_by_chance"]) \
             and one_off > 2 * (two_off or 0):
         flags.append({"test": "near-duplicate-rows", "hint": "medium",
                       "issue": f"{dup['near_duplicate_rows']} rows match another row on every column but one",
-                      "evidence": dup, "settle": "See which column differs: an outcome that moves one way between twins was edited."})
+                      "evidence": dup, "settle": "See which column differs: an outcome that moves one way between twins was edited.",
+                      "marks": [{"rows": twins["near"], "columns": [], "note": "matches another row on every column but one", "group": 0}]})
     # Twins thin out at a steady rate from two answers apart to one to none, so the first two counts foretell the third.
     foretold = (one_off or 0) ** 2 / max(two_off or 0, 1) / 2 if one_off is not None else dup["pairs_expected_by_chance"]
     dup["exact_pairs_foretold"] = round(foretold, 2)
@@ -226,7 +230,8 @@ def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noq
     if exact and exact <= dup["rows"] and exact > 20 * dup["pairs_expected_by_chance"] and exact > 7 * max(foretold, 0.2 if exact >= 5 else 0.05):
         flags.append({"test": "duplicate-rows", "hint": "high" if dup["exact_duplicate_rows"] > max(10, 0.02 * dup["rows"]) else "medium",
                       "issue": f"{dup['exact_duplicate_rows']} rows are exact copies of another row (ids aside)",
-                      "evidence": dup, "settle": "Print the twins with their ids and dates. Real panels repeat units, not whole rows."})
+                      "evidence": dup, "settle": "Print the twins with their ids and dates. Real panels repeat units, not whole rows.",
+                      "marks": [{"rows": twins["exact"], "columns": [], "note": "an exact copy of another row", "group": 0}]})
     per_col = {}
     digit_cols, benford_cols, heap_cols = [], [], []
     twice = derived(df[cols])

@@ -103,9 +103,15 @@ Reproduce the headline number, then find out what makes it true.
 5. forensics_data(main table, treatment and baseline covariates for an experiment, outcome, id columns): copied
    rows and blocks, rows moved out of sequence, columns made from other columns, invented digits, too-good balance,
    twins at a constant step, totals somebody typed over, change that ends at a ceiling, and in the original Excel
-   file the fonts and the calculation chain that remember which rows were pasted or moved.
+   file the fonts and the calculation chain that remember which rows were pasted or moved. It also plays back what
+   NumPy, Python, R and Stata give after common seeds: a "measured" column that set.seed(123) returns value for value
+   was never measured.
 6. Chase every flag to the rows. Print them, compare them with their neighbours, and rerun the headline without them.
-   Rows that are odd AND carry the result are the crime scene: record falsum with act_status and what was done.""",
+   Rows that are odd AND carry the result are the crime scene: record falsum with act_status and what was done, and
+   mark_evidence(...) colours them in the authors' own table for whoever has to believe you.
+7. Nothing flagged? plant_fakes(...) with the same columns forges copies of this very file and tells you which forgeries
+   would have shown, from how many rows, and which would not. Rule out the first kind with that number. Hunt the second
+   kind elsewhere: earlier versions, the raw survey, official totals, a test you write for this file.""",
     "palatium": """\
 The method blades against the palace guards: labyrinthus, canistrum, persona, scutum, augur, tuba, bibliotheca.
 Use your field brief: the strongest method wounds come from knowing what a careful insider would have checked.
@@ -146,11 +152,17 @@ Pronounce. review_claim(...) sums up what is left of the claim. Then pronounce_v
   deceive. error is the chance that an honest mistake explains the worst thing you found, not that the paper contains a
   typo. Work them out with proclaim("curia", focus="error_or_fraud") from everything on record, not from the last thing
   you saw;
-- fraud_reasons: for each of the five, why that number: the traces behind it, or the tests that came back clean;
+- fraud_reasons: for each of the five, why that number: the traces behind it, or the tests that came back clean and,
+  from plant_fakes, how small a forgery they would have caught;
 - fraud_case: what was done, where it shows, what it bought, in two to four sentences;
 - headline: one sentence the traveller will remember;
 - assessment: 3-6 sentences tying the deepest wounds to the claim;
 - change_my_mind: the concrete record that would overturn you;
+- public_comment, when a finding is solid: the strongest one as a note for PubPeer or the editor, under 150 words, in English,
+  and below it the same in the traveller's language when that is another one. Open with the two places and how they are
+  related. Give the sheet, the rows and one example with its numbers, say how many match and how many do not, name the
+  result that rests on it, and end with the one question whose answer settles it. A stranger should be able to check it in
+  two minutes, so it states what the file shows; what you conclude from it stands in the report;
 - survived: the parts of the paper that held up.
 Then write your final message for the traveller (see the standing orders).""",
 }
@@ -187,7 +199,10 @@ GUIDES = {
               "- Invent numbers by hand: people avoid repeats and extremes and love some digits. forensics_data, "
               "forensics_paper, table_forensics.\n"
               "- Draw them from a random generator: too normal, too independent, too complete, no rounding where people "
-              "round, no clustering by village, school or interviewer. forensics_data, then intraclass correlations.\n"
+              "round, no clustering by village, school or interviewer. forensics_data, then intraclass correlations. Most "
+              "people set a seed first, and then the whole forgery can be played back: forensics_data names the line of code. "
+              "A home-made simulation has its own order of draws, so when a file smells of one, write the ten lines you think "
+              "made it and compare.\n"
               "- Copy real records and add noise: near-twins, whole numbers that turned fuzzy, noise that is the same size "
               "everywhere and clipped at the ends of the scale. forensics_data, match_source.\n"
               "- Move a dataset abroad: dollars times an exchange rate, a new country in the title. The multiplication leaves "
@@ -218,7 +233,8 @@ GUIDES = {
     "no_data": "No dataset is the normal case, and a table still talks. Work outward from the printed numbers.\n"
                "0. If the paper prints its data (an appendix listing, a figure you can digitize), type it in and recompute "
                "everything: each mean, each count in the prose (\"thirteen firms fell\"), each regression. Whoever changed the data "
-               "had to change it everywhere, and usually forgot a sentence.\n"
+               "had to change it everywhere, and usually forgot a sentence. Forty numbers read off a scatter plot are a dataset too: "
+               "save them as a csv, in the order they were plotted, and give it to forensics_data.\n"
                "1. Rebuild. Copy every descriptive and result table into notes/. Denominators, group means, SDs, "
                "percentages, N by column, t and p, implied residual variance (SE times root N): table_constraints and "
                "table_forensics tell you which cells cannot coexist. Start with the mean, SD, minimum and maximum of every "

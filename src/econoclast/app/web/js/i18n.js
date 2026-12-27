@@ -113,6 +113,9 @@ const S = {
     tool_fetch_dataset: "Downloading the data", tool_public_series: "Pulling public data", tool_inspect_dataset: "Inspecting the data",
     tool_fabrica_build: "Building the quant workshop", tool_fabrica_run: "Running code in the workshop",
     tool_reproduce: "Recording the reproduction", tool_audit_code: "Auditing the authors' code",
+    tool_plant_fakes: "Planting fakes to see what the checks miss", tool_mark_evidence: "Marking the evidence in the data",
+    planted: "planted fakes", planted_seen: "forgeries would show", planted_missed: "Would stay hidden",
+    marked_copy: "Evidence marked in a copy of the data", public_note: "A note for PubPeer or the editor", copy: "Copy the note", copied: "Copied.",
     tool_forensics_data: "Checking for data anomalies", tool_table_forensics: "Testing whether the table can be true",
     tool_match_source: "Comparing with another source", tool_audit_selection: "Putting the left-out countries back", tool_mille_viae: "Running a thousand specifications",
     tool_inflict_wound: "Recording a wound", tool_parry: "Recording a parry", tool_plea: "Asking you for help",
@@ -234,6 +237,9 @@ const S = {
     tool_novacula: "用奥卡姆剃刀削模型", tool_search_literature: "检索文献", tool_check_references: "核查参考文献",
     tool_find_data_links: "寻找数据", tool_fetch_dataset: "下载数据", tool_public_series: "拉取公开数据", tool_inspect_dataset: "检查数据",
     tool_fabrica_build: "搭建量化工坊", tool_fabrica_run: "在工坊里运行代码", tool_reproduce: "记录复现结果",
+    tool_plant_fakes: "埋假测试：看检查会漏掉什么", tool_mark_evidence: "在数据里标出证据",
+    planted: "埋假测试", planted_seen: "种造假会被发现", planted_missed: "藏得住的手法",
+    marked_copy: "证据已标在数据副本里", public_note: "可以发到 PubPeer 或寄给编辑的短评", copy: "复制短评", copied: "已复制。",
     tool_audit_code: "审计作者代码", tool_forensics_data: "筛查数据异常", tool_table_forensics: "核算表格能否成立", tool_match_source: "与其他来源比对",
     tool_audit_selection: "补回被漏掉的样本", tool_mille_viae: "跑上千种设定",
     tool_inflict_wound: "记下一道伤口", tool_parry: "记下一次格挡", tool_plea: "向你求援", tool_pronounce_verdict: "宣读裁决",
@@ -261,6 +267,11 @@ export function setLang(l) {
 export function t(key) { return (S[lang] && S[lang][key]) || S.en[key] || key; }
 export function screenName(code) {
   const names = world?.screens?.[code];
+  return names ? names[lang === "zh" ? 1 : 0] : code.replaceAll("-", " ");
+}
+
+export function plantName(code) {
+  const names = world?.plants?.[code];
   return names ? names[lang === "zh" ? 1 : 0] : code.replaceAll("-", " ");
 }
 

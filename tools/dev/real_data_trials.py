@@ -3,6 +3,7 @@
 nobody tampered with, and how many forgeries planted in the same files do they see?
 
   .venv/bin/python tools/dev/real_data_trials.py FOLDER [FOLDER ...]      # about a minute per 150 files
+  .venv/bin/python tools/dev/real_data_trials.py --seeds FOLDER [...]     # the search for seed(42) alone, about 20 files a minute
 
 FOLDER is any folder of tables (csv, Stata, SPSS, Excel, R, EViews). The published figures come from the datasets that
 ship with public R and Python packages; docs/blind-tests.md names them. Files used to tune a screen say nothing about
@@ -10,11 +11,13 @@ its error rate, so measure on a folder the screens have never met.
 """
 from __future__ import annotations
 
+import os
 import signal
 import sys
 import warnings
 import zlib
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from pathlib import Path
 
 import numpy as np
@@ -22,7 +25,8 @@ import pandas as pd
 
 from econoclast.formats import TABLES
 from econoclast.tesserae import matching
-from econoclast.viae import forensics, tampering
+from econoclast.viae import forensics, seeds, tampering
+from econoclast.viae.generators import bank
 from econoclast.viae.io import load_table
 
 SECONDS = 45
@@ -120,6 +124,39 @@ def flags(d: pd.DataFrame) -> set[tuple[str, str]]:
     return {(f["hint"], f["test"]) for f in forensics.scan(d)["flags"] + tampering.scan(d)["flags"] if f["hint"] != "low"}
 
 
+def redraw_a_column(d, rng):
+    """One measured column, or its last quarter, drawn again by a program with a common seed: same mean, spread and
+    rounding. Returns the file, the column, and the generator and seed that made it."""
+    cols = measured(d, .2)
+    if not cols:
+        return None
+    c, (family, tape) = cols[rng.integers(len(cols))], [("numpy", "normal"), ("default_rng", "normal"), ("R", "normal"),
+                                                        ("stata", "normal"), ("python", "gauss"), ("numpy", "uniform")][rng.integers(6)]
+    x, seed = d[c].astype(float), int(rng.choice([42, 123, 2024, 12345, 1234, 7, rng.integers(0, 1024)]))
+    n = len(d) if rng.random() < .5 else max(60, len(d) // 4)
+    skip = int(rng.integers(0, 3)) * n
+    z = bank(family, tape, [seed], skip + n)[0][skip if skip + n <= 6000 else 0:][:n]
+    fake = (x.mean() + x.std() * (z - z.mean()) / z.std()).round(places(x))
+    d[c] = x
+    d.loc[len(d) - n:, c] = np.clip(fake, x.min(), None) if x.min() >= 0 else fake
+    return d, c, family, seed
+
+
+def replay(path: str) -> tuple[str, list[str] | None, tuple | None]:
+    warnings.filterwarnings("ignore")
+    try:
+        d = load_table(path).reset_index(drop=True)
+        found = [f"{h['column']}: {h['code']}" for h in seeds.search(d)]
+        made = redraw_a_column(d.copy(), np.random.default_rng([zlib.crc32(path.rsplit("/", 1)[-1].encode()), 987654321])) \
+            if 60 <= len(d) <= 5000 else None
+        if made is None:
+            return path, found, None
+        fake, c, family, seed = made
+        return path, found, (family, seed, any((h["column"], h["family"], h["seed"]) == (c, family, seed) for h in seeds.search(fake)))
+    except Exception:  # noqa: BLE001 - a file nobody can open
+        return path, None, None
+
+
 def one(path: str) -> tuple[str, set | None, dict[str, bool]]:
     def stop(*_):
         raise TimeoutError
@@ -148,9 +185,23 @@ def one(path: str) -> tuple[str, set | None, dict[str, bool]]:
 
 
 if __name__ == "__main__":
-    files = sorted({str(p) for a in sys.argv[1:] for p in Path(a).rglob("*") if p.suffix.lower() in TABLES})
+    files = sorted({str(p) for a in sys.argv[1:] if a != "--seeds" for p in Path(a).rglob("*") if p.suffix.lower() in TABLES})
     if not files:
         sys.exit(__doc__)
+    if "--seeds" in sys.argv:
+        for library in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "MKL_NUM_THREADS"):
+            os.environ[library] = "1"  # one thread for each worker: the files run side by side already
+        with ProcessPoolExecutor(max(1, (os.cpu_count() or 2) // 3), mp_context=get_context("spawn")) as pool:
+            played = [r for r in pool.map(replay, files) if r[1] is not None]
+        loud, tried = [r for r in played if r[1]], [r for r in played if r[2]]
+        print(f"{len(played)} of {len(files)} files tested\n\nUntouched files with a column that follows a known seed: {len(loud)}")
+        for p, f, _ in loud:
+            print(f"  {Path(p).stem:28} {'; '.join(f)}")
+        print(f"\nOne column drawn again with a seed, and the same seed found: {sum(r[2][2] for r in tried)} of {len(tried)}")
+        for p, _, r in tried:
+            if not r[2]:
+                print(f"  missed: {Path(p).stem:28} {r[0]}, seed {r[1]}")
+        sys.exit()
     with ProcessPoolExecutor() as pool:
         done = list(pool.map(one, files))
     read = [(p, f, c) for p, f, c in done if f is not None]

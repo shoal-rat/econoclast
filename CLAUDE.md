@@ -16,13 +16,16 @@ for fabrication and spin, re-runs it across every defensible specification, and 
   data forensics; `fabrica/` the shared quant venv; `app/` the window, the bridge `Api`, and `web/` (stage,
   director, UI; buildless ES modules).
 - `stemma/` collects a scholar's or an institution's papers: the agent draws the family tree, `download.py` fetches one by one.
+- A flag from `viae/tampering.py`, `viae/seeds.py` or `viae/forensics.py` carries `marks` (rows, columns, note): they stay in the
+  artifact, and `case/evidence.py` colours them in a copy of the authors' table. `viae/planting.py` forges copies of a file to say what
+  the screens would miss in it. `viae/stata_normal.py` is adapted code under Apache 2.0: keep its header and `docs/licenses/`.
 - `fabrica/kernel.py` lets the agent's scripts import econoclast (and what earlier hunts kept in `forged/`); a public function
   in the modules it lists needs a docstring, since that line is what the agent reads.
 - `tools/art/` regenerates the mosaic art with Codex (`gen_art.py`) and packs it (`build_art.py`);
   `tools/dev/rehearsal.py` plays a scripted hunt without an agent for stage work, `real_cases.py`
   reproduces the README's table of retracted papers, `sample_reports.py --media` its two reports and its chart,
   `sample_stemma.py` its family tree (invented names only), and
-  `forgery_trials.py` counts seven planted tricks. Real papers: only cases a journal or university has acted on, every
+  `forgery_trials.py` counts seven planted tricks, `real_data_trials.py` (with `--seeds` for the seed search) does so on public files. Real papers: only cases a journal or university has acted on, every
   statement sourced in `docs/real-cases.md`, the author's objection stated, never a guess about who did it.
 - `tools/macos/build.py` builds the self-contained Econoclast.app (bundled standalone CPython, embedding C
   launcher, ad-hoc signature) and its DMG; `--install` installs it into /Applications. The bundle is signed:

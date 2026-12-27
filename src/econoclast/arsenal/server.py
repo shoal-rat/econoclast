@@ -259,7 +259,8 @@ def build_server(case_dir: str):  # noqa: ANN201
         answers reused at a constant step, totals typed over so that they break their own formula, change that is spread
         evenly up to a ceiling, rounding that vanishes between two readings, repeated measures that ignore each other,
         rows out of sequence in an otherwise sorted file, holes in the ids, columns made from another column plus a
-        constant, columns out of a random number generator, villages whose people have nothing in common, panel gaps filled
+        constant, columns out of a random number generator, columns that np.random.seed(42), set.seed(123) or Stata's set seed
+        give back value for value (with the line of code), random formulas still live in the workbook, villages whose people have nothing in common, panel gaps filled
         in with a ruler, interviews that match on nearly every answer, last-digit and
         Benford tests, heaping, impossible values, and (with treatment + baseline covariates) Carlisle's test for balance
         that is too good for a randomisation. For Excel files it also reads the fonts (rows pasted in from elsewhere), the
@@ -267,6 +268,25 @@ def build_server(case_dir: str):  # noqa: ANN201
         original .xls or .xlsx, not a CSV you made. Give treatment, outcome and id_columns: each flag then shows the
         effect with and without the suspicious rows."""
         return await ask(arsenal.forensics_data, path, treatment, covariates, id_columns, columns, outcome)
+
+    @mcp.tool()
+    async def plant_fakes(path: str, treatment: str = "", outcome: str = "", id_columns: list[str] | None = None,
+                          seconds: float = 90) -> dict:
+        """What would the screens have missed? Plants nine forgeries in copies of this very file, in growing doses: pasted
+        blocks, copied people (plain, with noise, with the outcome raised), people switched to the winning arm, outcomes typed
+        over, invented people, deleted people, gaps filled with a ruler. Returns, for each, the fewest rows the screens notice
+        here, the largest dose that got through and how far it moved the headline, in standard errors. Run it when
+        forensics_data finds nothing, and give the same treatment, outcome and id_columns."""
+        return await ask(arsenal.plant_fakes, path, treatment, outcome, id_columns, seconds)
+
+    @mcp.tool()
+    async def mark_evidence(path: str, findings: list[dict[str, Any]]) -> dict:
+        """Write a copy of the authors' data (.xlsx) with your evidence in colour, a note on each spot, a list of findings
+        that jumps to the rows, and their numbers beside the ones they should be. findings: [{title, test}] takes the cells of
+        a flag forensics_data raised on this file (test: its code, e.g. "copied-blocks"); [{title, rows: "300-319, 355",
+        columns: [...], note, beside: {"formula": [values in the order of rows]}}] marks your own. Rows count data rows from
+        0, as in every tool here. Mark what you would show the editor, and leave out leads you dropped."""
+        return await ask(arsenal.mark_evidence, path, findings)
 
     @mcp.tool()
     async def compare_versions(earlier: str, later: str, earlier_label: str = "earlier",
@@ -472,7 +492,7 @@ def build_server(case_dir: str):  # noqa: ANN201
     async def pronounce_verdict(headline: str, assessment: str, change_my_mind: str,
                                 fraud_call: str, fraud_confidence: float, fraud_odds: dict[str, float],
                                 fraud_reasons: dict[str, str], fraud_case: str,
-                                survived: list[str] | None = None) -> dict:
+                                survived: list[str] | None = None, public_comment: str = "") -> dict:
         """Close the case and write the report: an academic PDF, plus HTML, Markdown and JSON. fraud_call answers "is this paper faked?":
         fabricated | manipulated | suspicious | clean. fraud_confidence is how sure you are of that call, 0 to 1.
         fraud_odds gives each explanation its own probability, 0 to 1: fabrication (made up), alteration (tampered
@@ -480,9 +500,10 @@ def build_server(case_dir: str):  # noqa: ANN201
         They can coexist, so they need not sum to one. fraud_reasons says why for each of the five, in a sentence or
         two a reader can check: the traces behind a high number, what was tested and came back clean behind a low one.
         fraud_case makes the case in two to four sentences: what was done, where it shows, what it bought, and why
-        it is or is not an honest mistake."""
+        it is or is not an honest mistake. public_comment: the strongest finding as a short note a stranger can check, ready
+        for PubPeer or the editor; the traveller decides whether to post it."""
         return await ask(arsenal.pronounce_verdict, headline, assessment, change_my_mind, survived,
-                            fraud_call, fraud_confidence, fraud_case, fraud_odds, fraud_reasons)
+                            fraud_call, fraud_confidence, fraud_case, fraud_odds, fraud_reasons, public_comment)
 
     return mcp
 

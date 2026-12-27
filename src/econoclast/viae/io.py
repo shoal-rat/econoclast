@@ -15,12 +15,18 @@ def _sheet(path: Path, wanted: str = ""):  # noqa: ANN202
         pd.read_excel(book, nrows=0)
     except TypeError:
         book = pd.ExcelFile(_without_layout(path))
+
+    def read(name: str):  # noqa: ANN202
+        df = pd.read_excel(book, sheet_name=name)
+        df.attrs["sheet"] = name
+        return df
+
     if wanted:
-        return pd.read_excel(book, sheet_name=wanted)
-    first = pd.read_excel(book, sheet_name=0)
+        return read(wanted)
+    first = read(book.sheet_names[0])
     if len(book.sheet_names) == 1 or len(first) >= 30 and first.shape[1] >= 3:
         return first
-    return max((pd.read_excel(book, sheet_name=name) for name in book.sheet_names[:30]), key=lambda d: d.shape[0] * d.shape[1])
+    return max(map(read, book.sheet_names[:30]), key=lambda d: d.shape[0] * d.shape[1])
 
 
 def _without_layout(path: Path):  # noqa: ANN202

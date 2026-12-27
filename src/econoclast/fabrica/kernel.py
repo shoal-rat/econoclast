@@ -24,7 +24,7 @@ from econoclast.case.store import _locked
 
 PACKAGE = Path(econoclast.__file__).parent
 # Where the numbers are worked out. Everything public in these modules is an instrument.
-SHELVES = ("viae.tampering", "viae.forensics", "viae.selection", "viae.multiverse", "viae.estimators", "viae.staggered",
+SHELVES = ("viae.tampering", "viae.seeds", "viae.generators", "viae.planting", "viae.forensics", "viae.selection", "viae.multiverse", "viae.estimators", "viae.staggered",
            "viae.did", "viae.rdd", "viae.razor", "viae.io", "tesserae.matching", "tesserae.constraints", "tesserae.identities")
 _NAME = re.compile(r"[a-z][a-z0-9_]{2,48}")
 
