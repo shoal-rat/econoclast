@@ -256,20 +256,99 @@ class Arsenal:
             return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
         res = scan(df, treatment=treatment, covariates=covariates or [], id_cols=id_columns or [],
                    columns=columns)
+        from econoclast.case.evidence import spell
+        from econoclast.viae.seeds import scan as replay
         from econoclast.viae.tampering import scan as tampering
 
         found = tampering(df, treatment=treatment, outcome=outcome, id_cols=id_columns or [], path=p)
+        tapes = replay(df, treatment=treatment, id_cols=id_columns or [], path=p)
         weight = {"high": 0, "medium": 1, "low": 2}
-        res["flags"] = sorted([*found["flags"], *res["flags"]], key=lambda f: weight.get(f["hint"], 3))
+        res["flags"] = sorted([*tapes["flags"], *found["flags"], *res["flags"]], key=lambda f: weight.get(f["hint"], 3))
         res["workbook"] = found["workbook"]
+        for m in (m for f in res["flags"] for m in f.get("marks", [])):
+            m["rows"] = spell(m["rows"], most=0)
         name = f"forensics_data_{p.stem}.json"
-        self._save(name, res)
+        self._save(name, res)  # with every cell a flag points to: mark_evidence takes them from here
+        res["flags"] = [{k: v for k, v in f.items() if k not in ("marks", "beside", "beside_column")} for f in res["flags"]]
         self.case.emit("intel", about="forensics", scope="data", file=self._rel(p), n_flags=len(res["flags"]),
                        tests=[f["test"] for f in res["flags"]])
         res["artifact"] = f"out/{name}"
         res["next"] = ("Open the rows behind every flag. Rerun the headline estimate without them: when the result "
-                       "lives in those rows, that is falsum, and you name the act.")
+                       "lives in those rows, that is falsum, and you name the act. mark_evidence colours them in the authors' "
+                       "own table." if res["flags"] else
+                       "Nothing flagged. How much is that worth here? plant_fakes forges copies of this very file and shows what "
+                       "these screens would have missed.")
         return res
+
+    def plant_fakes(self, path: str, treatment: str = "", outcome: str = "", id_columns: list[str] | None = None,
+                    seconds: float = 90) -> dict[str, Any]:
+        """What the screens could and could not have seen in this very file."""
+        from econoclast.viae.io import load_table
+        from econoclast.viae.planting import limits
+        from econoclast.world import PLANTS
+
+        p = self._resolve(path)
+        try:
+            res = limits(load_table(str(p)), treatment=treatment, outcome=outcome, id_cols=id_columns or [],
+                         seconds=max(10, min(float(seconds), 600)))
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
+        for f in res["forgeries"]:
+            f["what"] = PLANTS.get(f["forgery"], (f["forgery"], ""))[0]
+        name = f"plant_fakes_{p.stem}.json"
+        self._save(name, res)
+        tried = [f for f in res["forgeries"] if f["status"] == "tested"]
+        keep = ("forgery", "seen_from", "hidden", "largest_tried", "hidden_moves_headline_by_se")
+        self.case.emit("intel", about="planted", file=self._rel(p), rows=res["rows"], n_tried=len(tried),
+                       n_seen=sum(f["seen_from"] is not None for f in tried),
+                       forgeries=[{k: f[k] for k in keep if k in f} for f in tried])
+        res["artifact"] = f"out/{name}"
+        res["next"] = ("A forgery that shows from a few rows on, and was not there, is one you can rule out: say so in fraud_reasons, with the "
+                       "number of rows. One this file hides is still possible, and hidden_moves_headline_by_se says what it could "
+                       "have bought. Go after those another way: an earlier version, an official source, the raw survey, a test of your own.")
+        return res
+
+    def mark_evidence(self, path: str, findings: list[dict[str, Any]]) -> dict[str, Any]:
+        """The authors' own table, with the rows behind each finding in colour."""
+        from econoclast.case import evidence
+        from econoclast.viae.io import load_table
+        from econoclast.world import SCREENS
+
+        p = self._resolve(path)
+        try:
+            df = load_table(str(p))
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
+        zh = self.case.meta().get("lang") == "zh"
+        source = p if p.exists() else Path(str(p).rpartition("#")[0])
+        saved = self.case.path("out", f"forensics_data_{p.stem}.json")
+        flags = json.loads(saved.read_text(encoding="utf-8"))["flags"] if saved.is_file() else []
+        flags = [f for f in flags if f.get("marks")]
+        wanted: list[dict[str, Any]] = []
+        for f in findings:
+            title, test = str(f.get("title") or "").strip(), str(f.get("test") or "").strip()
+            if test:
+                same = [x for x in flags if x["test"] == test]
+                if not same:
+                    return {"ok": False, "message": f"No rows on record for {test!r}. Tests with rows for this file: "
+                                                    f"{', '.join(sorted({x['test'] for x in flags})) or 'none, run forensics_data on it first'}."}
+                wanted += [{"title": title or (SCREENS[test][1] if zh and test in SCREENS else x["issue"]),
+                            "marks": [{**m, "rows": evidence.rows_of(m["rows"])} for m in x["marks"]],
+                            "beside": x.get("beside"), "beside_column": x.get("beside_column") or {}} for x in same]
+                continue
+            rows = evidence.rows_of(f.get("rows"))
+            beside = {str(k): (v if isinstance(v, dict) else dict(zip(rows, v, strict=False))) for k, v in (f.get("beside") or {}).items()}
+            wanted.append({"title": title or "Finding", "beside": beside,
+                           "marks": [{"rows": rows, "columns": [str(c) for c in f.get("columns") or []], "note": f.get("note") or title}]})
+        if not any(m["rows"] for f in wanted for m in f["marks"]):
+            return {"ok": False, "message": "Give each finding the rows it rests on: {title, rows: \"300-319, 355\", columns: [...], note}, "
+                                            "or {title, test} for a flag forensics_data raised."}
+        name = "marked_" + re.sub(r"[^\w.-]+", "_", p.stem) + ".xlsx"
+        done = evidence.mark(source, df, wanted, self.case.path("out", name), zh=zh)
+        self.case.emit("intel", about="evidence", file=f"out/{name}", source=self._rel(source), rows=done["marked_rows"],
+                       findings=[f["title"][:200] for f in wanted])
+        return {"ok": True, "file": f"out/{name}", **done,
+                "next": "Cite this file among the artifacts of the wound it supports. The report links to it."}
 
     def table_forensics(self, locator: str, **cells: Any) -> dict[str, Any]:
         """No data needed: whether the printed cells can all be true, and whether chance would print them."""
@@ -837,7 +916,7 @@ class Arsenal:
                           survived: list[str] | None = None, fraud_call: str = "",
                           fraud_confidence: float | None = None, fraud_case: str = "",
                           fraud_odds: dict[str, float] | None = None,
-                          fraud_reasons: dict[str, str] | None = None) -> dict[str, Any]:
+                          fraud_reasons: dict[str, str] | None = None, public_comment: str = "") -> dict[str, Any]:
         from econoclast.case.tabula import write_tabula
 
         fraud_call = fraud_call.strip().lower()
@@ -871,6 +950,7 @@ class Arsenal:
             "assessment": assessment.strip(),
             "change_my_mind": change_my_mind.strip(),
             "survived": [s for s in (survived or []) if s],
+            "public_comment": public_comment.strip(),
             "n_parries": len(self.case.parries()),
             "pronounced": time.time(),
         }

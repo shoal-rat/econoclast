@@ -5,6 +5,23 @@ All notable changes to Econoclast are documented here. Format follows
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-27 · Loaded dice
+
+### Added
+- **Fakes that came out of `seed(42)` give themselves away.** `forensics_data` replays what NumPy, Python, R and Stata draw after
+  common seeds and compares it with every column. A match names the line of code, the rows, and any cell changed afterwards. It also
+  finds random formulas still live in a workbook.
+- **What would we have missed?** `plant_fakes` forges copies of the very file under review in nine ways and reports the fewest rows
+  at which each forgery shows. The PDF's Limitations section prints the table, with how far a hidden forgery could move the headline.
+- **The evidence in the authors' own table.** `mark_evidence` writes a copy of the data with the suspicious cells in colour, a note on each
+  spot and a linked list of findings. A verdict can also carry a short note ready for PubPeer or the editor; posting it is up to you.
+
+### Credits
+- The idea of replaying seeds comes from the Metascience Observatory's
+  [rngdetect](https://github.com/The-Metascience-Observatory/metascience-observatory-rng-detector). `viae/stata_normal.py`, Stata's undocumented
+  `rnormal()`, is adapted from it under the [Apache License 2.0](docs/licenses/Apache-2.0.txt).
+  [NoFake](https://github.com/LagouSage/NoFake) (MIT) suggested planting fakes to measure a clean result, and marking the original table.
+
 ## [2.3.0] - 2026-12-27 · Family trees
 
 ### Added

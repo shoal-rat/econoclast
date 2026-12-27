@@ -16,7 +16,7 @@ from xml.sax.saxutils import escape
 
 from econoclast import __version__
 from econoclast.case.presentation import _label
-from econoclast.world import SCREENS, blade, percent
+from econoclast.world import PLANTS, SCREENS, blade, percent
 
 _RED, _BLUE, _GREY = "#8e2a2b", "#1f3a7a", "#6b6459"
 _SEVERITY = {"critical": ("critical", "致命"), "high": ("serious", "严重"), "medium": ("moderate", "中等"),
@@ -48,6 +48,8 @@ _REFS = {
                   "surveys. Statistical Journal of the IAOS, 32(3), 283–291.",
     "neighbours": "Facco, E., d'Errico, M., Rodriguez, A., & Laio, A. (2017). Estimating the intrinsic dimension of "
                   "datasets by a minimal neighborhood information. Scientific Reports, 7, 12140.",
+    "seeds": "Metascience Observatory (2026). rngdetect: screen published tables, spreadsheets and figures for values reproduced by "
+             "seeded random-number generators. https://github.com/The-Metascience-Observatory/metascience-observatory-rng-detector",
     "curve": "Simonsohn, U., Simmons, J. P., & Nelson, L. D. (2020). Specification curve analysis. Nature Human "
              "Behaviour, 4(11), 1208–1214.",
 }
@@ -68,12 +70,17 @@ _METHODS = {
               ("simonsohn", "carlisle", "excess")),
     "data": ("Raw data", "原始数据筛查",
              "The dataset was searched for a forger's moves: copied blocks, copies with noise added, rows moved between arms, "
-             "totals typed over, columns made from other columns, output of a random number generator, gaps in the ids, unusual "
-             "digits, and what an Excel file remembers in its fonts and its calculation order. For suspicious rows the effect was "
+             "totals typed over, columns made from other columns, output of a random number generator (the sequences of NumPy, "
+             "Python, R and Stata after common seeds were replayed against every column), gaps in the ids, unusual digits, and what an Excel file remembers in its fonts and its calculation order. For suspicious rows the effect was "
              "re-estimated with and without them.",
-             "在数据里逐一寻找造假者会用的手法：整段复制、复制后加噪声、把行挪到另一组、手工改写总分、由另一列推出的列、随机数生成的数据、"
+             "在数据里逐一寻找造假者会用的手法：整段复制、复制后加噪声、把行挪到另一组、手工改写总分、由另一列推出的列、随机数生成的数据（用常见种子重放 NumPy、Python、R 和 Stata 的随机序列，与每一列比对）、"
              "编号缺口、异常的数字分布，以及 Excel 文件在字体和计算顺序里留下的记录。对可疑的行，分别在保留和剔除时重新估计效应。",
-             ("simonsohn", "duplicates", "neighbours", "digits", "benford")),
+             ("simonsohn", "duplicates", "neighbours", "digits", "benford", "seeds")),
+    "planted": ("Planted forgeries", "埋假测试",
+                "To learn what the screens could have missed, forgeries were planted in copies of the same file in growing doses, five "
+                "times each. The smallest dose caught at least four times out of five is the limit reported under Limitations.",
+                "为了弄清筛查会漏掉什么，在同一份数据的副本里埋入各种造假，由少到多，每种剂量重复五次。五次里至少被发现四次的最小剂量，"
+                "就是“局限”一节报告的检出下限。", ()),
     "match": ("Comparison with a source", "来源比对",
               "The paper or its data were compared with another source: shared runs of numbers, identical estimates, copied "
               "passages, columns in the same order with noise added, distributions closer than two samples can be.",
@@ -119,6 +126,9 @@ def _checks(events: list[dict], zh: bool) -> list[tuple[str, str, str]]:
             kind, what = e.get("scope", "data"), e.get("file", "") or say("the paper", "全文")
             result = (say(f"{e['n_flags']} flagged: ", f"{e['n_flags']} 处异常：") + _screens(e.get("tests") or [], zh)
                       if e.get("n_flags") else say("nothing flagged", "未见异常"))
+        elif about == "planted":
+            what, seen = e.get("file", ""), [f for f in e.get("forgeries") or [] if f.get("seen_from")]
+            result = say(f"{len(seen)} of {e.get('n_tried', 0)} forgeries would have been seen", f"{e.get('n_tried', 0)} 种造假里，{len(seen)} 种会被发现")
         elif about == "abacus":
             what = say("the paper", "全文")
             result = say(f"{e['n_checked']} statistics, {e['n_flags']} impossible", f"{e['n_checked']} 项统计，{e['n_flags']} 处不可能成立")
@@ -460,6 +470,10 @@ def write_pdf(d: dict, events: list[dict], path: Path, root: Path | None = None)
         if w.get("remedy"):
             add(f"**{say('What would settle it', '如何澄清')}**{say('. ', '：')}{w['remedy']}")
 
+    for x in d.get("evidence") or []:
+        add(say(f"**Marked copy**. The rows behind these findings are coloured and annotated in a copy of the data: `{x['file']}`, "
+                f"{x['rows']} rows.", f"**标注副本**：上述发现涉及的行已在数据副本中标色并加注，见 `{x['file']}`，共 {x['rows']} 行。"))
+
     # ---------------------------------------------------------------- re-estimation
     curve = (d.get("viae") or {}).get("summary") or {}
     picked = next((e for e in reversed(events) if e.get("about") == "selection" and e.get("estimates")), None)
@@ -511,6 +525,22 @@ def write_pdf(d: dict, events: list[dict], path: Path, root: Path | None = None)
             and not any(c[0] == "data" for c in checks):
         add(say("The authors' data were not available, so the case rests on the printed numbers, public sources and reconstructed "
                 "samples.", "没有取得作者的原始数据，结论依据的是论文印出的数字、公开资料和重建的样本。"))
+    planted = {e["file"]: e for e in events if e.get("about") == "planted" and e.get("forgeries")}
+    for file, e in list(planted.items())[-2:]:
+        def sight(f: dict) -> str:
+            return say(f"from {f['seen_from']} rows on", f"{f['seen_from']} 行起可以发现") if f.get("seen_from") else \
+                say(f"no, not even {f['largest_tried']} rows", f"发现不了，改动 {f['largest_tried']} 行也看不出")
+
+        def bought(f: dict) -> str:
+            shift = f.get("hidden_moves_headline_by_se")
+            return "—" if shift is None else say(f"{shift:+.1f} standard errors with {f['hidden']} rows", f"改动 {f['hidden']} 行可移动 {shift:+.1f} 个标准误")
+
+        name = file.rsplit("/", 1)[-1]
+        table([say("Forgery", "造假手法"), say("Would it show?", "能否发现"), say("What could stay hidden", "藏得住的最大影响")],
+              [[say(*PLANTS.get(f["forgery"], (f["forgery"],) * 2)), sight(f), bought(f)] for f in e["forgeries"]], [.4, .3, .3],
+              say(f"What the screens would have seen in {name}, from forgeries planted in copies of it. The last column is how far "
+                  "the largest unseen forgery moved the headline comparison.",
+                  f"在 {name} 的副本里埋假后，筛查能发现什么。最后一列是未被发现的最大改动能让核心比较移动多少。"))
     if (audit.get("model") or {}).get("case_materials_only"):
         add(say("The investigation worked offline from the supplied files.", "本次调查只使用了所附材料，没有联网。"))
     if odds:
@@ -523,6 +553,11 @@ def write_pdf(d: dict, events: list[dict], path: Path, root: Path | None = None)
 
     for line in d.get("audit_lines", []) if d.get("screen") else []:
         story.append(para(f"•  {line}", entry))
+
+    if verdict.get("public_comment"):
+        section("A note for PubPeer or the editor", "可以发到 PubPeer 或寄给编辑的短评")
+        for x in str(verdict["public_comment"]).splitlines():
+            add(x)
 
     story.append(para(say("References", "参考文献"), h1, bold=True))
     for i, r in enumerate(refs, 1):

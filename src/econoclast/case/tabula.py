@@ -84,6 +84,8 @@ def tabula_data(case: Case) -> dict:
         "viae": chart,
         "final": final,
         "field": _field(case),
+        "evidence": list({e["source"]: {k: e.get(k) for k in ("file", "source", "rows", "findings")}
+                          for e in events if e.get("about") == "evidence"}.values()),
     }
 
 
@@ -113,6 +115,15 @@ def write_tabula(case: Case) -> dict[str, str]:
 # ------------------------------------------------------------------ markdown
 _FOOT_ZH = "每道伤口都附着引文、脚本或数据，照着就能重做一遍。"
 _FOOT_EN = "Every wound carries its quote, script or data. Follow it and you can redo the check yourself."
+
+
+_NOTE = ("A note for PubPeer or the editor", "可以发到 PubPeer 或寄给编辑的短评")
+
+
+def _marked(x: dict, zh: bool, tick: str = "") -> str:
+    name = f"{tick}{x['file']}{tick}"
+    return f"证据已经标在原始数据的副本里（{x['rows']} 行）：{name}" if zh else \
+        f"The evidence is marked in a copy of the data ({x['rows']} rows): {name}"
 
 
 def _plain(value: str) -> str:
@@ -181,6 +192,8 @@ def render_markdown(d: dict) -> str:
             lines += ["Artifacts: " + ", ".join(f"`{a}`" for a in w["artifacts"]), ""]
         if w.get("remedy"):
             lines += [f"**{'补救' if zh else 'Remedy'}:** {w['remedy']}", ""]
+    for x in d.get("evidence") or []:
+        lines += [_marked(x, zh, "`"), ""]
     if d["parries"]:
         lines += ["## " + ("挡下的刀" if zh else "Parried"), ""]
         for p in d["parries"]:
@@ -191,6 +204,8 @@ def render_markdown(d: dict) -> str:
         lines += ["## " + ("什么能改变裁决" if zh else "What would change the verdict"), "", v["change_my_mind"], ""]
     if v.get("survived"):
         lines += ["## " + ("站得住的部分" if zh else "What survived"), ""] + [f"- {s}" for s in v["survived"]] + [""]
+    if v.get("public_comment"):
+        lines += ["## " + _NOTE[zh], "", *("> " + x for x in v["public_comment"].splitlines()), ""]
     lines += ["---", "_" + (_FOOT_ZH if zh else _FOOT_EN) + "_"]
     return "\n".join(lines) + "\n"
 
@@ -293,6 +308,8 @@ def render_html(d: dict, root: Path | None = None) -> str:
         if w.get("remedy"):
             parts.append(f"<p class=rem><b>{'补救' if zh else 'Remedy'}:</b> {e(w['remedy'])}</p>")
         parts.append("</div>")
+    for x in d.get("evidence") or []:
+        parts.append(f"<p>{e(_marked(x, zh))}</p>")
     if d["parries"]:
         parts.append(f"<h2>{'挡下的刀' if zh else 'Parried'}</h2>")
         for p in d["parries"]:
@@ -309,6 +326,8 @@ def render_html(d: dict, root: Path | None = None) -> str:
     if v.get("survived"):
         parts.append(f"<h2>{'站得住的部分' if zh else 'What survived'}</h2><ul>"
                      + "".join(f"<li>{e(s)}</li>" for s in v["survived"]) + "</ul>")
+    if v.get("public_comment"):
+        parts.append(f"<h2>{_NOTE[zh]}</h2><blockquote style='white-space:pre-line'>{e(v['public_comment'])}</blockquote>")
     parts.append("<p class=foot>" + (_FOOT_ZH if zh else _FOOT_EN) + "</p>")
     return ("<!doctype html><html><head><meta charset=utf-8><meta name=viewport "
             "content='width=device-width,initial-scale=1'><title>Tabula · " + e(str(d["title"]))[:80]

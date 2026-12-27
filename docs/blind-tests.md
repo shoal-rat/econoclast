@@ -97,6 +97,21 @@ Of 131 untouched files, two raised a serious flag, and both really do contain du
 
 A missed trace here is not a missed paper: the agent does its own digging, and in the hunts it found things no check looks for. Rerun this with `python tools/dev/real_data_trials.py`.
 
+### Replaying random seeds
+
+The search for `seed(42)` met 347 public data files that ship with R and Python packages. It flagged two, both from the R package `twang`: every one of
+its flagged columns was said to follow `set.seed(1)`. The package manual agrees. It introduces both tables with "These data are simulated". In the smaller one,
+`set.seed(1); runif(1000) > 0.5` gives the gender column back, 1,000 out of 1,000. None of the other 345 raised a flag.
+
+The first version did raise a false one: a 0/1 column of 20 rows that matched a seed by luck. Twenty coin tosses come up in a given order once in
+a million, and the search had compared a hundred million places. The chance is now worked out separately for coins, whole numbers and
+uniform draws, so a short 0/1 column can no longer convict anybody.
+
+Then we forged: in 26 of these files one column, or only its last quarter, was drawn again with a common seed. The search named the right
+program and seed in 25. The one it missed had taken the place of a column called `subject`, which it had skipped as an id.
+
+Rerun this on any folder of tables with `python tools/dev/real_data_trials.py --seeds FOLDER`.
+
 ## File formats
 
 Stata: 158 real `.dta` files open. EViews: about ten public `.wf1` workfiles open, and where the same data also exist in Stata, all 92,552 cells match. R: 754 files give the same values as a second, independent reader. SPSS and SAS files open through the `pyreadstat` library. Untested on real files: the compressed kind of `.wf1` and the newer `.wf2`.

@@ -30,6 +30,21 @@ and why, findings with their evidence, re-estimated tables, what held up, limita
 pass on. `tabula.html` and `tabula.md` hold the same case for reading on screen, `tabula.json` for programs. A hunt that
 stopped early gets a PDF too, and it says that no verdict was reached. `econoclast tabula CASE_ID` writes them again.
 
+`out/marked_<name>.xlsx`, when there is one, is a copy of the authors' data with the evidence in colour. Its first sheet lists the
+findings and jumps to the rows; further sheets lay the file's numbers beside the ones a formula or a random seed gives back.
+
+## What it would have missed
+
+When the screens find nothing in a dataset, the Limitations section may carry a table of planted forgeries. The agent forged copies
+of that file in up to nine ways, in growing doses, and noted the fewest rows at which each forgery showed. "From 5 rows on" means a forgery
+of that kind would have been seen. "No, not even 80 rows" means it could be there, and the last column says how far it could have moved the
+headline. The limits belong to that file and to the built-in screens; the agent's own digging can find more.
+
+A column that **a known random seed gives back** was made by a computer. That settles where the numbers come from, and the rest depends on
+what the paper calls them: random assignment, lotteries, jitter, imputed and simulated data are drawn on purpose. The search covers NumPy,
+Python, R and Stata with every seed up to 9,999 and some favourites beyond. It misses rarer seeds, Excel's own random numbers, and tables written row
+by row with several kinds of draws in each row.
+
 ## Two separate judgements
 
 **Fragility** (0-100, the Emperor's fate) answers: *how much of the headline survives?* Each wound weighs

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "econoclast"
-version = "2.3.0"
+version = "2.4.0"
 description = "A desktop app where an assassin from the Ravenna mosaics (Claude Code or Codex, fully autonomous) tests empirical-economics papers: fetches the paper and data, builds a local quant workshop, reproduces and attacks the headline result."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -64,6 +64,9 @@ Documentation = "https://github.com/shoal-rat/econoclast/tree/main/docs"
 [project.scripts]
 econoclast = "econoclast.cli:app"
 clast = "econoclast.cli:app"
+
+[tool.setuptools]
+license-files = ["LICENSE", "docs/licenses/*.txt"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

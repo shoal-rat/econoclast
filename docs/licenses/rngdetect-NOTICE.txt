@@ -1,0 +1,5 @@
+rngdetect
+Copyright 2026 Dan Elton and the Metascience Observatory contributors
+
+This product includes software developed by the Metascience Observatory
+(https://github.com/The-Metascience-Observatory).

@@ -285,7 +285,7 @@ details[open]{display:flex;flex-direction:column;gap:10px}
 .wcard blockquote{margin:8px 0;padding:8px 14px;background:var(--marble);border-left:3px solid var(--gold);font-style:italic}
 .wcard .unv{color:var(--crimson)}
 .wcard .rem{color:var(--emerald)}
-.wcard .art{font:13px ui-monospace,Menlo,monospace;color:var(--lapis);cursor:pointer;text-decoration:underline}
+.tab-main .art{font:13px ui-monospace,Menlo,monospace;color:var(--lapis);cursor:pointer;text-decoration:underline}
 .pcard{margin:8px 0;font:16px/1.4 var(--body)}.pcard b{font:700 13px var(--display);letter-spacing:.12em;color:var(--emerald);margin-right:6px}
 #viae-chart{width:100%;height:280px;background:#0d1838;border:3px solid var(--grout)}
 .final-msg{font:16px/1.5 var(--body);background:#fff8ea;padding:14px 18px;border-left:6px solid var(--porph)}

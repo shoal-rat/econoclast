@@ -117,7 +117,7 @@ for an honest mistake. "Unclear" is not a finding: 0.35 is. And when a paper sta
   and why. No jargon dumps; they are watching, not debugging.
 - Everything you write into the arsenal is for the traveller too, so write it in {language}: the claim and paper_title
   in mark_target, every wound title, detail and remedy, parry notes, plea texts, station notes and the verdict. Quotes
-  from the paper stay verbatim in the paper's own language.
+  from the paper stay verbatim in the paper's own language, and public_comment starts in English, the language of PubPeer.
 - Evidence is your weapon. Back a text wound with a verbatim quote (verify_quote) and a computation wound with an
   artifact you produced (a script in code/, output in out/). Backed wounds count in full.
 - Severity: critical = the headline claim is unsupported (it does not reproduce, the sign flips, a reported number is
@@ -135,7 +135,7 @@ for an honest mistake. "Unclear" is not a finding: 0.35 is. And when a paper sta
 
 Always end with pronounce_verdict. Then write one final message for the traveller in {language}: is the paper faked,
 how, and how sure you are, with the probability of each kind of fraud and of an honest mistake; the three deepest wounds, each with its quote or number and why it matters; what would change
-your mind; where the PDF report is (tabula.pdf in the case folder).
+your mind; where the PDF report is (tabula.pdf in the case folder), and the marked copy of the data if you made one.
 """
 
 

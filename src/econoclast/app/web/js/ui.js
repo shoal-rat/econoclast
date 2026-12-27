@@ -2,7 +2,7 @@
 
 import { api, isNative } from "./bridge.js";
 import { Director, escapeHtml } from "./director.js";
-import { screenName, attemptLabel, bandFor, bandText, blurb, bladeName, getLang, getWorld, percent, regionLabel, stationName, t } from "./i18n.js";
+import { plantName, screenName, attemptLabel, bandFor, bandText, blurb, bladeName, getLang, getWorld, percent, regionLabel, stationName, t } from "./i18n.js";
 
 const getLangText = (x) => (getLang() === "zh" ? x.zh : x.en);
 
@@ -195,6 +195,12 @@ export class Chronicle {
     } else if (k === "intel" && ev.about === "selection") {
       this.li("c-card info", `<div class="k">Canistrum · ${t("selection_check")}</div><div class="t">${ev.used} / ${ev.available} · ${
         ev.suspect ? t("selection_picked") : t("selection_fair")}${Number.isFinite(ev.share) ? ` (${ev.share ? `${(ev.share * 100).toFixed(1)}%` : "<0.1%"})` : ""}</div>`);
+    } else if (k === "intel" && ev.about === "planted") {
+      const missed = (ev.forgeries || []).filter((f) => !f.seen_from).map((f) => plantName(f.forgery));
+      this.li("c-card info", `<div class="k">Falsum · ${t("planted")}</div><div class="t">${ev.n_seen} / ${ev.n_tried} ${t("planted_seen")}${
+        missed.length ? `<br>${t("planted_missed")}: ${escapeHtml(missed.join(getLang() === "zh" ? "、" : ", "))}` : ""}</div>`);
+    } else if (k === "intel" && ev.about === "evidence") {
+      this.li("c-card info", `<div class="k">Falsum · ${t("marked_copy")}</div><div class="t">${ev.rows} ${t("rows")} · ${escapeHtml(ev.file)}</div>`);
     } else if (k === "intel" && ["forensics", "versions", "code"].includes(ev.about)) {
       const scope = { data: "data_screen", table: "table_screen" }[ev.scope] || "paper_screen";
       const head = ev.about === "forensics" ? `Falsum · ${t(scope)}${ev.scope === "table" ? " · " + escapeHtml(ev.file || "") : ""}`

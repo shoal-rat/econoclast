@@ -46,7 +46,7 @@ log = get_logger("sicarius")
 # What a hunt restricted to the supplied files can use. Every other hunt has the whole arsenal.
 _CASE_TOOLS = ("proclaim", "read_paper", "paper_section", "mark_target", "verify_quote", "abacus",
                "table_constraints", "inspect_figure",
-               "field_notes", "forensics_paper", "forensics_data", "inspect_dataset", "audit_code", "novacula", "instruments",
+               "field_notes", "forensics_paper", "forensics_data", "plant_fakes", "mark_evidence", "inspect_dataset", "audit_code", "novacula", "instruments",
                "mille_viae", "compare_versions", "table_forensics", "match_source", "audit_selection", "reproduce", "investigation_schema",
                "review_claim", "inflict_wound", "parry", "pronounce_verdict")
 

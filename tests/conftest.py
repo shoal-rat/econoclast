@@ -29,6 +29,16 @@ Minimum wages unambiguously raise employment.
 """
 
 
+@pytest.fixture
+def few_seeds(monkeypatch):
+    """The search for seed(42) with a short list of seeds: seconds instead of a minute on a small machine."""
+    from econoclast.viae import seeds
+
+    monkeypatch.setattr(seeds, "FAVOURITES", (42, 123, 0, 1, 2, 5, 12345, 2023, 2024))
+    monkeypatch.setattr(seeds, "_EVERYDAY", range(60))
+    monkeypatch.setattr(seeds, "_FIRST_DRAW", range(1024, 1100))
+
+
 @pytest.fixture(autouse=True)
 def _isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv("ECONOCLAST_HOME", str(tmp_path / "home"))

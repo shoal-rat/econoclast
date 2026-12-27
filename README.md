@@ -31,7 +31,7 @@ You don't need the archives to see it. You need somebody to do the sum. Econocla
 - **Five probabilities, each with its reason:** made up, tampered with, hidden or hand-picked, taken from others, honest mistake.
 - **Slip or lie.** Mistakes fall on both sides and can be replayed. Fraud keeps pointing the same way, and somebody took care to cover it.
 - **An academic PDF** with an abstract, methods, findings, re-estimated tables, limitations and references, in English or Chinese.
-- **The evidence:** every script, dataset and quote it relied on, in one folder, so you can rerun the decisive check yourself.
+- **The evidence:** every script, dataset and quote it relied on, in one folder, so you can rerun the decisive check yourself. When it has the authors' data, you also get a copy with the suspicious cells coloured and annotated, and a short note ready for PubPeer.
 
 ## Tested on real scandals
 
@@ -74,6 +74,10 @@ The agent starts by planning the fraud: copy some respondents and blur them with
 To measure that part, we planted seven such tricks in 100 synthetic datasets each. Every trick was caught at least 97 times out of 100. Of 100 honest surveys none was flagged, and of 100 country samples drawn at random, one. Run the trials yourself with `python tools/dev/forgery_trials.py`.
 
 **It opens the files your field uses:** Stata, EViews, SPSS, SAS, R, Excel and CSV, with the code beside them in Stata, EViews, SPSS, SAS, R or Python. You do not need a licence for any of them.
+
+**Data invented with a few lines of code can be played back.** Such code tends to start with a seed, and people keep picking the same ones: 42, 123, the current year. The agent replays what NumPy, Python, R and Stata draw after more than ten thousand of them and lays it beside every column. When one fits, you get the line of code that wrote the "survey", and the cells somebody touched up afterwards. On 347 public datasets it spoke up twice, and both were tables whose manual says they are simulated.
+
+**And when it finds nothing, it tells you what that is worth.** It plants forgeries in copies of the same file and reports the smallest one it would have caught: copied respondents from five rows on, say, or outcomes typed over by hand not at all.
 
 It also searches online for numbers, sentences and columns taken from someone else's work, checks that the references exist, and compares earlier versions of the paper for results that quietly disappeared.
 
@@ -188,4 +192,4 @@ Fraud hunters get better by trading tricks. Open an issue with the move and the 
 
 **Docs:** [reading a report](docs/interpreting-reports.md) · [the tools](docs/arsenal.md) · [collecting papers](docs/stemma.md) · [how the probabilities work](docs/mechanism-probabilities.md) · [papers without data](docs/astra-routing.md#without-a-replication-package) · [specification curves](docs/replication.md) · [architecture](docs/architecture.md) · [the world of the mosaic](docs/world.md)
 
-[MIT licensed](LICENSE). Papers, datasets and images keep their own terms. To cite it: shoal-rat, *Econoclast*, with this repository's URL and the version or commit you used.
+[MIT licensed](LICENSE), except one small file adapted from [rngdetect](https://github.com/The-Metascience-Observatory/metascience-observatory-rng-detector) under [Apache 2.0](docs/licenses/Apache-2.0.txt). Papers, datasets and images keep their own terms. To cite it: shoal-rat, *Econoclast*, with this repository's URL and the version or commit you used.
