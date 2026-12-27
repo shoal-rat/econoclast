@@ -73,7 +73,7 @@ def hunt(
 
     from econoclast.case.store import Case
     from econoclast.config import Settings
-    from econoclast.sicarius import Hunt, NoAgent
+    from econoclast.sicarius import Hunt, NoAgent, runner
 
     if case_dir:
         # Stop can arrive while the runner is still starting up: remember it and honour it once the hunt exists
@@ -87,7 +87,7 @@ def hunt(
         signal.signal(signal.SIGTERM, on_term)
         case = Case(case_dir)
         try:
-            h = Hunt(case)
+            h = runner(case_dir)
         except NoAgent as exc:
             case.emit("case.closed", status="failed", error=str(exc), failure="no_agent", resumable=True)
             case.update_meta(status="failed", error=str(exc), failure="no_agent", resumable=True)
@@ -192,6 +192,68 @@ def batch(
         raise typer.Exit(2) from exc
 
 
+@app.command()
+def stemma(
+    name: str = typer.Argument("", help="A scholar's name. Leave it out to take everyone at --at."),
+    at: str = typer.Option("", "--at", "-a", help="Where they work: a university, school, department or institute."),
+    since: int = typer.Option(0, "--since", help="Only papers from this year on."),
+    limit: int = typer.Option(0, "--limit", min=0, help="Download at most this many, newest first."),
+    tree_only: bool = typer.Option(False, "--tree-only", help="Draw the family tree and list the papers; download when resumed."),
+    chase: bool = typer.Option(True, "--chase/--no-chase", help="Send the agent after papers without a known open copy."),
+    lang: str = typer.Option("en", "--lang", "-l"),
+    backend: str = typer.Option("auto", "--backend", "-b"),
+    resume_id: str = typer.Option("", "--resume", help="Go on with a stopped stemma by its ID."),
+) -> None:
+    """Collect every paper of a scholar, or of everyone at an institution: family tree first, then the papers one by one."""
+    import os
+
+    from econoclast.config import Settings
+    from econoclast.sicarius import NoAgent, reap_orphans, runner
+    from econoclast.stemma import Stemma
+    from econoclast.stemma.agent import begin
+
+    reap_orphans()
+    try:
+        if resume_id:
+            st = Stemma.load(resume_id)
+            if st.meta().get("status") == "attached":  # begun in somebody's own session, gone on with here
+                st.update_meta(status="aborted")
+                begin(st, Settings.load())
+            st.reopen()
+            if not chase:
+                st.update_meta(chase=False)
+        else:
+            st = Stemma.start(name=name, institution=at, lang=lang, backend=backend, since=since, limit=limit)
+            st.update_meta(tree_only=tree_only, chase=chase)
+            if begin(st, Settings.load()):
+                raise NoAgent("Neither Claude Code nor Codex is installed for this. Econoclast's MCP server offers open_stemma "
+                              "in a session of your own.")
+        h = runner(st.root)
+    except (ValueError, FileNotFoundError, NoAgent) as exc:
+        console.print(str(exc) or "No such stemma.", markup=False, style="red")
+        raise typer.Exit(2) from exc
+    if resume_id and not st.claim(runner_pid=os.getpid()):
+        console.print("[yellow]That stemma is still being worked on.[/]")
+        raise typer.Exit(1)
+    console.print(f"[bold #c9a23a]STEMMA[/] · {escape(st.label)} · [dim]{st.root}[/] · agent [bold]{h.label}[/]")
+    _follow(st, h, resume="manual" if resume_id else "", seen=len(st.events()))
+
+
+@app.command()
+def instruments(forget: str = typer.Option("", "--forget", help="Take one of the agent's instruments off the shelf.")) -> None:
+    """The tests and estimators the agent wrote and kept for later hunts."""
+    from econoclast.fabrica import kernel
+
+    if forget:
+        console.print("Gone." if kernel.forget(forget) else "[yellow]No such instrument.[/]")
+        return
+    t = Table("instrument", "trial", "kept", "what it does")
+    for x in kernel.kept():
+        t.add_row(x["name"], x.get("trial", ""), x.get("kept", ""), escape(x.get("purpose", "")))
+    console.print(t if t.row_count else "Nothing on the shelf yet: the agent forges what a paper needs.")
+    console.print(f"[dim]{kernel.forged()}[/]")
+
+
 @app.command("batch-run", hidden=True)
 def batch_run(batch_id: str) -> None:
     from econoclast.batch import run
@@ -258,7 +320,13 @@ def _follow(case, h, *, resume: str = "", seen: int = 0) -> None:  # noqa: ANN00
         t.join(timeout=15)
         raise
     v = case.verdict()
-    if v:
+    if case.meta().get("kind") == "stemma":
+        c = case.counts()
+        console.print(f"\n[bold #c9a23a]STEMMA[/] · {c['people']} people · {c['ok'] + c['doubtful']} of {c['papers']} papers downloaded, "
+                      f"{c['blocked']} without an open copy", highlight=False)
+        console.print(f"Tree and list: {case.path('index.html')}\nPapers: {case.path('papers')}\n"
+                      f"Hunt them all: econoclast batch {case.path('papers.csv')}", markup=False)
+    elif v:
         f = v["fragility"]
         console.print(f"\n[bold #c9a23a]{f['band_latin']}[/] · {f['band_en']} · fragility "
                       f"[bold]{f['score']}[/]/100\nReport: {case.path('tabula.pdf')}\n        {case.path('tabula.html')}")
@@ -320,11 +388,28 @@ def _print_event(case, ev: dict) -> None:  # noqa: ANN001
                       "sent to the agent's service until it leaves the blocked regions.[/]")
     elif k == "region.cleared":
         console.print(f"  [green]Connection in {ev.get('name')}; the hunt continues.[/]")
+    elif k == "stemma.phase":
+        console.rule("[bold #c9a23a]" + {"tree": "The family tree", "download": "The papers, one by one",
+                                         "chase": "After the stragglers"}.get(ev.get("phase", ""), "") + "[/]")
+    elif k == "stemma.people":
+        console.print(f"  [green]+{ev.get('new')} people[/] [dim]{ev.get('total')} on the tree, {ev.get('links')} links[/]")
+    elif k == "stemma.works":
+        console.print(f"  [green]+{ev.get('added')} papers[/] {escape(ev.get('person', ''))} [dim]{ev.get('total')} on the tree[/]")
+    elif k == "stemma.dropped":
+        console.print(f"  [yellow]-{ev.get('n')} papers[/] [dim]{escape(ev.get('why', ''))}[/]")
+    elif k == "stemma.paper":
+        got = ev.get("state") in ("ok", "doubtful")
+        console.print(f"  [{'green' if got else 'red'}]{'✓' if got else '✕'}[/] {ev.get('year') or ''} {escape(ev.get('title', ''))[:90]} "
+                      f"[dim]{escape((ev.get('why') or '')[:80])} · {ev.get('left')} left[/]", highlight=False)
+    elif k == "stemma.closed":
+        console.print(f"  [italic]{escape(ev.get('summary', ''))}[/]")
     elif k == "case.closed":
         style = "green" if ev.get("status") == "done" else "red"
-        console.print(f"[{style}]Hunt {ev.get('status')}[/]" + (f": {escape(str(ev.get('error')))}" if ev.get("error") else ""))
+        stemma = case.meta().get("kind") == "stemma"
+        console.print(f"[{style}]{'Stemma' if stemma else 'Hunt'} {ev.get('status')}[/]"
+                      + (f": {escape(str(ev.get('error')))}" if ev.get("error") else ""))
         if ev.get("resumable"):
-            console.print(f"[dim]Resume it with: econoclast resume {case.id}[/]")
+            console.print(f"[dim]Resume it with: econoclast {'stemma --resume' if stemma else 'resume'} {case.id}[/]")
 
 
 @app.command()

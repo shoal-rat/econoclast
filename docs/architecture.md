@@ -62,7 +62,8 @@ a hunt sends SIGTERM to the runner, which terminates the agent's process group a
 | `sicarius/` | the runner: agent commands and stream parsers |
 | `tesserae/` | reading papers: PDF/LaTeX/HTML, statistics extraction, sanitising, the Abacus, paper forensics, version diffs, printed-table screens (`ledger.py`), borrowed text, numbers and data (`matching.py`) |
 | `bibliotheca/` | literature search, dataset links and downloads, public data (FRED, World Bank), the code audit |
-| `fabrica/` | the shared local quant workshop (a lean uv/venv Python with the econometrics stack; extras on demand) |
+| `fabrica/` | the shared local quant workshop (a lean uv/venv Python with the econometrics stack; extras on demand), the kernel the agent's scripts import (`kernel.py`) and its own estimators over the grid (`roads.py`) |
+| `stemma/` | from a name to a folder of papers: the family tree, publication lists, the downloader, its agent and MCP tools |
 | `viae/` | the specification curve, McCrary, Callaway-Sant'Anna, Sun-Abraham, Goodman-Bacon, data forensics (`tampering.py`: a forger's moves; `selection.py`: hand-picked samples) |
 | `app/` | the window, the bridge API, the developer preview server, the macOS installer, and `web/` |
 

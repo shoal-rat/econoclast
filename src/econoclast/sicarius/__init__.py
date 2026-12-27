@@ -31,6 +31,7 @@ import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
 from econoclast.arsenal.doctrine import CONSPIRATOR_PROMPT, brief, doctrine, resume_brief
 from econoclast.case.store import Case, home
@@ -45,7 +46,7 @@ log = get_logger("sicarius")
 # What a hunt restricted to the supplied files can use. Every other hunt has the whole arsenal.
 _CASE_TOOLS = ("proclaim", "read_paper", "paper_section", "mark_target", "verify_quote", "abacus",
                "table_constraints", "inspect_figure",
-               "field_notes", "forensics_paper", "forensics_data", "inspect_dataset", "audit_code", "novacula",
+               "field_notes", "forensics_paper", "forensics_data", "inspect_dataset", "audit_code", "novacula", "instruments",
                "mille_viae", "compare_versions", "table_forensics", "match_source", "audit_selection", "reproduce", "investigation_schema",
                "review_claim", "inflict_wound", "parry", "pronounce_verdict")
 
@@ -165,6 +166,9 @@ class Hunt:
                    claim=meta.get("claim", ""), depth=meta.get("depth", "thorough"), offerings=offerings)
         self.case.path("MANDATE.md").write_text(doc + "\n\n# This case\n\n" + br + "\n", encoding="utf-8")
         return doc, br
+
+    def _resume_text(self, reason: str) -> str:
+        return resume_brief(self.case, reason=reason)
 
     def command(self, *, session: str | None = None, prompt: str | None = None) -> tuple[list[str], str, dict[str, str]]:
         """The agent command, its stdin and environment. ``session`` resumes that agent session;
@@ -298,7 +302,7 @@ class Hunt:
             case.update_meta(status="running", backend_used=self.label, attempt=attempt, failure=None, error=None,
                              resumable=None, paused=None)
             case.emit("case.resumed", reason=resume, attempt=attempt, backend=self.label, restored=restored, **requested)
-            prompt = resume_brief(case, reason=resume)
+            prompt = self._resume_text(resume)
         else:
             meta = case.update_meta(status="running", backend_used=self.label, started=time.time(), attempt=attempt)
             case.emit("case.opened", backend=self.label, paper=meta.get("paper_input"), lang=meta.get("lang"),
@@ -332,7 +336,7 @@ class Hunt:
             session = session if failure == "lost_session" else (case.meta().get("session_id") or session)
             case.update_meta(attempt=attempt)
             case.emit("case.resumed", reason=failure, attempt=attempt, backend=self.label, restored=0, **requested)
-            prompt = resume_brief(case, reason=failure)
+            prompt = self._resume_text(failure)
         return self._close(rc, err_tail, failure, errors)
 
     def _attempt(self, session: str | None,
@@ -413,22 +417,23 @@ class Hunt:
             log.warning("could not unpack %s: %s", self.case.id, exc)
             return 0
 
+    def _outcome(self, rc: int, err_tail: list[str], failure: str | None,
+                 errors: list[str] | None) -> tuple[str, str | None, str]:
+        """Status, why it failed, and what the agent said about it."""
+        if self.case.verdict() is not None:  # the verdict is in: whatever stopped the agent afterwards does not matter
+            return "done", None, ""
+        if self.aborted and not self._timed_out:
+            return "aborted", "aborted", ""
+        error = "\n".join(errors[-2:]) if errors else _tail_lines(err_tail, 1500)
+        return ("failed", "time_limit" if self._timed_out else failure or "crash",
+                error or f"the agent exited with code {rc} before the verdict")
+
     def _close(self, rc: int, err_tail: list[str], failure: str | None = None,
                errors: list[str] | None = None) -> str:
         case = self.case
         verdict = case.verdict()
-        if verdict is not None:  # the verdict is in: whatever stopped the agent afterwards does not matter
-            status, failure = "done", None
-        elif self._timed_out:
-            status, failure = "failed", "time_limit"
-        elif self.aborted:
-            status, failure = "aborted", "aborted"
-        else:
-            status, failure = "failed", failure or "crash"
-        error = ""
+        status, failure, error = self._outcome(rc, err_tail, failure, errors)
         if status == "failed":
-            error = "\n".join(errors[-2:]) if errors else _tail_lines(err_tail, 1500)
-            error = error or f"the agent exited with code {rc} before the verdict"
             if case.wounds() or case.meta().get("audit_protocol") == "adaptive_v1":
                 from econoclast.case.tabula import write_tabula
 
@@ -573,10 +578,11 @@ class Hunt:
 def reap_orphans() -> list[str]:
     """Mark cases left 'running' by a previous app session (their agent is gone) as interrupted."""
     from econoclast.case.store import cases_root
+    from econoclast.stemma import Stemma
+    from econoclast.stemma import root as stemmata
 
     fixed = []
-    for root in cases_root().iterdir():
-        case = Case(root)
+    for case in [*map(Case, cases_root().iterdir()), *map(Stemma, stemmata().iterdir())]:
         meta = case.meta()
         status = meta.get("status")
         if status == "attached" and not meta.get("pid") or status not in ("running", "starting", "attached"):
@@ -620,6 +626,16 @@ def _self_cmd(*args: str) -> list[str]:
     path): an agent host may hand its MCP servers only an allowlisted environment."""
     flags = ["-s", "-B", "-P"] if os.environ.get("ECONOCLAST_BUNDLE") else []
     return [sys.executable, *flags, "-m", "econoclast", *args]
+
+
+def runner(folder: str | Path) -> Hunt:
+    """The run a folder needs: a hunt for a case, a gathering for a stemma."""
+    if Case(folder).meta().get("kind") == "stemma":
+        from econoclast.stemma import Stemma
+        from econoclast.stemma.agent import Gathering
+
+        return Gathering(Stemma(folder))
+    return Hunt(Case(folder))
 
 
 def launch_detached(case: Case, *, resume: bool = False) -> int:

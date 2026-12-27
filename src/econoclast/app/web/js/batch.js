@@ -235,4 +235,15 @@ export function wireBatch(app, openCase, renderRecent) {
   el("resume").onclick = () => update("resume_batch", batch.id);
   el("refresh").onclick = () => update("batch_status", "");
   el("new").onclick = showForm;
+
+  // A family tree hands over its papers: the form opens with them filled in, unless a batch is still running.
+  return async function offer(paths) {
+    el("list").hidden = el("form").hidden = true;
+    batch = null;
+    dialog.showModal();
+    await update("batch_status", "");
+    if (batch && active(batch)) { el("error").textContent = t("batch_busy"); return; }
+    showForm();
+    addBatchPaths(paths);
+  };
 }

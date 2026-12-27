@@ -234,26 +234,27 @@ def test_local_screen_isolates_bad_rows_and_retries_only_unfinished(local_screen
     monkeypatch.setattr(Arsenal, "read_paper", fail_first)
     source = local_screen / "inputs.csv"
     source.write_text("paper,data\n10.1257/aer.20221650,\nhttps://doi.org/10.1257/aer.20221650,\n"
-                      "one.txt,two.txt\nretry.txt,\none.txt,\none.txt,\n")
+                      "retry.txt,\none.txt,https://doi.org/10.7910/DVN/X\none.txt,\n")
     result = CliRunner().invoke(app, ["batch", "--screen", str(source)])
     assert result.exit_code == 1, result.output
     plan = batch.latest()
     rows = plan["rows"]
     assert plan["status"] == "partial"
-    assert [r["status"] for r in rows] == ["invalid"] * 3 + ["failed", "screened", "duplicate"]
-    assert all(not row["case_id"] for row in rows[:3])
-    failed = Case.load(rows[3]["case_id"])
+    assert [r["status"] for r in rows] == ["invalid"] * 2 + ["failed", "screened", "duplicate"]
+    assert all(not row["case_id"] for row in rows[:2])
+    failed = Case.load(rows[2]["case_id"])
     assert failed.meta()["failure"] == "screen_failed"
     assert not failed.claim()
     assert not Api().resume(failed.id)["ok"]
-    assert calls == [failed.id, rows[4]["case_id"]]
+    assert calls == [failed.id, rows[3]["case_id"]]
+    assert not Case.load(rows[3]["case_id"]).meta().get("data_input")  # a screen reads the paper, never the data beside it
     # Resuming without --screen must preserve the original local-only mode.
     resumed = CliRunner().invoke(app, ["batch", "--resume", plan["id"]])
     assert resumed.exit_code == 1  # invalid manifest rows remain
     plan = batch.status(plan["id"])
-    assert plan["screen"] and plan["rows"][3]["status"] == "screened"
-    assert not plan["rows"][3].get("error") and not failed.meta().get("failure")
-    assert calls == [failed.id, rows[4]["case_id"], failed.id]
+    assert plan["screen"] and plan["rows"][2]["status"] == "screened"
+    assert not plan["rows"][2].get("error") and not failed.meta().get("failure")
+    assert calls == [failed.id, rows[3]["case_id"], failed.id]
 
 
 def test_screen_option_refuses_to_resume_agent_queue(local_screen):

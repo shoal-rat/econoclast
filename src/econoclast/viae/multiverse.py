@@ -10,6 +10,8 @@ import math
 import random
 import statistics
 from collections import Counter
+from collections.abc import Callable
+from typing import Any
 
 import numpy as np
 
@@ -81,7 +83,30 @@ def _grid(config: SpecConfig) -> tuple[int, list[dict], dict]:
     return count, specs, decode(index)
 
 
-def run_multiverse(config: SpecConfig) -> SpecCurve:
+def _own_fit(fit: Callable, sub: Any, config: SpecConfig, spec: dict) -> SpecResult:
+    """One specification through an estimator somebody else wrote. It returns coef and se, and p, t and n if it has
+    them."""
+    from scipy.stats import norm
+
+    asked = {**spec, "outcome": config.outcome, "treatment": config.treatment,
+             "instruments": config.instruments, "endogenous": config.endogenous}
+    r = dict(fit(sub.copy(), asked))
+    coef, se = float(r["coef"]), float(r["se"])
+    t = float(r.get("t", coef / se if se else math.nan))
+    used = [c for c in dict.fromkeys([config.outcome, config.treatment, *spec["controls"], *spec["fe"]]) if c in sub]
+    return SpecResult(coef=coef, se=se, t=t, p=float(r.get("p", 2 * norm.sf(abs(t)))), spec=spec,
+                      n=int(r["n"] if r.get("n") is not None else sub[used].notna().all(axis=1).sum()))
+
+
+def run_multiverse(config: SpecConfig, fit: Callable | None = None) -> SpecCurve:
+    """The specification curve: every combination of the declared choices, estimated and summarised.
+
+    ``fit(df, spec)`` replaces the built-in OLS, IV and logit with any estimator: it gets the filtered data and one
+    specification (outcome, treatment, controls, fe, cluster, instruments, endogenous) and returns {"coef", "se"}, plus
+    "p", "t" and "n" when it has better ones than the normal approximation.
+    """
+    if fit is None and config.estimator.endswith(".py"):
+        raise ValueError("an estimator of your own runs in the workshop: call mille_viae, or pass fit= yourself")
     df = _load(config.data)
     missing = [c for c in [config.outcome, config.treatment] if c not in df.columns]
     if missing:
@@ -109,17 +134,23 @@ def run_multiverse(config: SpecConfig) -> SpecCurve:
             if missing:
                 reason = "missing columns: " + ", ".join(missing)
             else:
-                r = fit_spec(sub, outcome=config.outcome, treatment=config.treatment,
-                             controls=spec["controls"], fixed_effects=spec["fe"], cluster=spec["cluster"],
-                             estimator=config.estimator, instruments=config.instruments,
-                             endogenous=config.endogenous, spec=spec)
+                reason = "insufficient complete cases, singular design or invalid fit"
+                if fit is None:
+                    r = fit_spec(sub, outcome=config.outcome, treatment=config.treatment,
+                                 controls=spec["controls"], fixed_effects=spec["fe"], cluster=spec["cluster"],
+                                 estimator=config.estimator, instruments=config.instruments,
+                                 endogenous=config.endogenous, spec=spec)
+                else:
+                    try:
+                        r = _own_fit(fit, sub, config, spec)
+                    except Exception as exc:  # noqa: BLE001 - its author wants to know what broke, and where
+                        r, reason = None, f"your estimator: {type(exc).__name__}: {str(exc)[:160]}"
                 if (r is not None and np.isfinite([r.coef, r.se, r.t, r.p]).all()
                         and r.se > 0 and 0 <= r.p <= 1):
                     results.append(r)
                     if spec == reference:
                         preferred = r
                     continue
-                reason = "insufficient complete cases, singular design or invalid fit"
         failures.append({"spec": spec, "reason": reason, "reference": spec == reference})
 
     failed = dict(Counter(x["reason"] for x in failures))

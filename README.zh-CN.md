@@ -150,6 +150,22 @@ econoclast batch ./papers --screen --lang zh
 
 再把可疑的排进队列彻查。[批量审查指南](docs/batch-audit.md)
 
+## 只有一个名字，也能查
+
+想查某位作者，或者一整个系？写上姓名和单位就行，只写机构也可以：
+
+```bash
+econoclast stemma "姓名" --at "某某大学" --since 2015 --lang zh
+econoclast stemma --at "某某大学经济学院" --since 2020 --lang zh
+```
+
+<p align="center">
+  <img src="docs/media/zh/stemma.svg" width="920" alt="一所示例大学的学术谱系图：三个院系、各自的成员、每人的论文下载了多少，弧线从导师连到同校任教的学生">
+  <br><sub>示例图，人名都是虚构的。弧线从导师连向如今在同校任教的学生。</sub>
+</p>
+
+刺客会先理清学术谱系：师从谁，带过哪些学生，同事有谁，哪些论文是本人写的，哪些其实出自同名的人。然后把论文一篇一篇下载下来，逐一核对首页标题，最后整个文件夹都可以直接送去初筛或彻查。在图形界面里，选“一位学者”或“一个机构”。[具体怎么做，哪些拿不到](docs/stemma.md)
+
 ## 看它干活
 
 <p align="center">
@@ -166,8 +182,10 @@ econoclast batch ./papers --screen --lang zh
 
 ## 有我们没想到的招数？
 
+你的刺客也不必只用我们备好的工具。Econoclast 的估计量和检验，它都能直接调用，也能改写；不够用，就针对这篇论文现写一个，照样放进所有设定里跑一遍。好用的可以留给以后的调查，运行 `econoclast instruments` 就能看到它攒下了什么。
+
 打假的本事，是互相切磋出来的。欢迎开 issue，写明手法和它会留下的痕迹。更好的办法是提一个 PR，附上一份埋了这种手法的合成数据，再配一份诚实的对照。[参与贡献](CONTRIBUTING.md)
 
-**文档：** [怎么读报告](docs/interpreting-reports.md) · [工具一览](docs/arsenal.md) · [概率怎么来的](docs/mechanism-probabilities.md) · [没有数据时怎么查](docs/astra-routing.md#without-a-replication-package) · [设定曲线](docs/replication.md) · [系统架构](docs/architecture.md) · [马赛克里的世界](docs/world.md)
+**文档：** [怎么读报告](docs/interpreting-reports.md) · [工具一览](docs/arsenal.md) · [按人名收集论文](docs/stemma.md) · [概率怎么来的](docs/mechanism-probabilities.md) · [没有数据时怎么查](docs/astra-routing.md#without-a-replication-package) · [设定曲线](docs/replication.md) · [系统架构](docs/architecture.md) · [马赛克里的世界](docs/world.md)
 
 [MIT 许可](LICENSE)。论文、数据和图像遵循各自的授权条款。引用时请写明 shoal-rat，*Econoclast*，附上本仓库地址和所用的版本或提交号。

@@ -1,6 +1,7 @@
 // Econoclast · the app controller: views, the hunt loop, demos and the archive.
 
 import { addBatchPaths, wireBatch } from "./batch.js";
+import { wireStemma } from "./stemma.js";
 import { api, connect, isNative } from "./bridge.js";
 import { LAYOUT, escapeHtml } from "./director.js";
 import { getLang, regionLabel, setLang, setWorld, t } from "./i18n.js";
@@ -75,7 +76,7 @@ async function boot() {
   app.clepsydra = new Clepsydra($("#clepsydra"), app.director);
   wireChrome();
   wireOffer();
-  wireBatch(app, openCase, renderRecent);
+  app.gather = wireStemma(app, wireBatch(app, openCase, renderRecent));
   window.__nativeDrop = nativeDrop;
 
   // developer deep links (screenshots, debugging): ?view=atrium | ?case=<id>[&view=tabula][&at=<seq>]
@@ -186,6 +187,13 @@ function wireOffer() {
     `<button type="button" data-k="${k}" class="${k === app.offer.depth ? "on" : ""}">${l}</button>`).join("");
   segAgent.onclick = (e) => { const b = e.target.closest("button"); if (!b || b.disabled) return; app.offer.backend = b.dataset.k; wireOffer(); };
   segDepth.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; app.offer.depth = b.dataset.k; wireOffer(); };
+  const what = $("#seg-what"), wants = app.offer.what || "paper";
+  what.innerHTML = ["paper", "scholar", "institution"].map((k) =>
+    `<button type="button" data-k="${k}" class="${k === wants ? "on" : ""}" aria-pressed="${k === wants}">${t(`what_${k}`)}</button>`).join("");
+  what.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; app.offer.what = b.dataset.k; $("#offer-note").textContent = ""; wireOffer(); };
+  document.querySelectorAll("#offer .for-paper, #offer .for-scholar, #offer .for-institution").forEach((x) => { x.hidden = !x.classList.contains(`for-${wants}`); });
+  $("#offer .lede").textContent = t(wants === "paper" ? "offer_lede" : "stemma_lede");
+  $("#go").textContent = t(wants === "paper" ? "unleash" : "stemma_go");
   $("#pick-paper").onclick = () => pickInto("paper");
   $("#pick-data").onclick = () => pickInto("data");
   $("#offer").onsubmit = (e) => { e.preventDefault(); unleash(); };
@@ -210,6 +218,7 @@ function setPicked(kind, path, upload) {
 const DATA_EXT = /\.(csv|dta|xlsx?|parquet|tsv|zip|sav|rds|feather)$/i;
 function nativeDrop(paths) {
   if ($("#batch").open) { addBatchPaths(paths); return; }
+  if ($("#stemma").open || ["scholar", "institution"].includes(app.offer.what)) return;
   if (!$("#plea").hidden) { app.plea.files.push(...paths); $("#plea-picked").textContent = app.plea.files.map((f) => f.split("/").pop()).join(", "); return; }
   if (app.view !== "atrium") return;
   for (const p of paths) setPicked(DATA_EXT.test(p) ? "data" : "paper", p, null);
@@ -221,8 +230,20 @@ document.addEventListener("drop", async (e) => {
   for (const f of e.dataTransfer.files) setPicked(DATA_EXT.test(f.name) ? "data" : "paper", null, { name: f.name, b64: await toB64(f) });
 });
 
+async function gather() {
+  const name = app.offer.what === "scholar" ? $("#in-name").value.trim() : "", institution = $("#in-place").value.trim();
+  if (app.offer.what === "scholar" ? !name : !institution) { $("#offer-note").textContent = t("stemma_empty"); return; }
+  $("#go").disabled = true; $("#offer-note").textContent = "";
+  try {
+    const problem = await app.gather({ name, institution, since: $("#in-since").value, limit: $("#in-limit").value });
+    if (problem) $("#offer-note").textContent = t(problem);
+  } catch { $("#offer-note").textContent = t("stemma_error"); }
+  finally { $("#go").disabled = false; }
+}
+
 async function unleash() {
   sfx.unlock();
+  if (["scholar", "institution"].includes(app.offer.what)) return gather();
   const paper = $("#in-paper").value.trim();
   const o = app.offer;
   if (!paper && !o.paperFile && !o.paperUpload) { $("#offer-note").textContent = t("no_paper"); return; }

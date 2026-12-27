@@ -150,6 +150,22 @@ econoclast batch ./papers --screen
 
 Then queue the suspicious ones for full hunts. [Batch guide](docs/batch-audit.md)
 
+## Start from a name
+
+Is there one author you wonder about, or a whole department? Give the name and where they work, or just the institution:
+
+```bash
+econoclast stemma "Full Name" --at "University" --since 2015
+econoclast stemma --at "Department of Economics, Some University" --since 2020
+```
+
+<p align="center">
+  <img src="docs/media/en/stemma.svg" width="920" alt="A family tree of an example university: three departments, their people, how many of each person's papers were downloaded, and arcs from advisors to their former students">
+  <br><sub>An example with invented names. The arcs lead from advisors to former students who work there too.</sub>
+</p>
+
+The agent draws the academic family tree first: advisors, students, colleagues, and which papers belong to this person rather than to a namesake. Then the papers are downloaded one by one, each checked against its title page, and you can send the whole folder to be screened or hunted. In the app, choose *A scholar* or *An institution*. [How it works, and what it cannot get](docs/stemma.md)
+
 ## Watch it work
 
 <p align="center">
@@ -166,8 +182,10 @@ The agent browses the web, downloads files and runs its own code. If your materi
 
 ## Know a trick we miss?
 
+Your agent isn't limited to our tools either. It can import every estimator and test in Econoclast, rewrite them, or build the one your paper needs and run it across every specification. What works, it can keep for the next hunt; `econoclast instruments` shows you the shelf.
+
 Fraud hunters get better by trading tricks. Open an issue with the move and the trace it leaves. Better still, send a pull request with a synthetic dataset that has the trick planted and an honest twin that does not. [Contributing](CONTRIBUTING.md)
 
-**Docs:** [reading a report](docs/interpreting-reports.md) · [the tools](docs/arsenal.md) · [how the probabilities work](docs/mechanism-probabilities.md) · [papers without data](docs/astra-routing.md#without-a-replication-package) · [specification curves](docs/replication.md) · [architecture](docs/architecture.md) · [the world of the mosaic](docs/world.md)
+**Docs:** [reading a report](docs/interpreting-reports.md) · [the tools](docs/arsenal.md) · [collecting papers](docs/stemma.md) · [how the probabilities work](docs/mechanism-probabilities.md) · [papers without data](docs/astra-routing.md#without-a-replication-package) · [specification curves](docs/replication.md) · [architecture](docs/architecture.md) · [the world of the mosaic](docs/world.md)
 
 [MIT licensed](LICENSE). Papers, datasets and images keep their own terms. To cite it: shoal-rat, *Econoclast*, with this repository's URL and the version or commit you used.

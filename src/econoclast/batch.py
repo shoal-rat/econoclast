@@ -16,6 +16,7 @@ from typing import Any
 
 from econoclast.case.store import Case, _locked, home, new_case_id
 from econoclast.sicarius import _alive, _self_cmd, launch_detached, stop
+from econoclast.stemma import data_for
 
 PAPER_TYPES = {".txt", ".md", ".pdf", ".tex", ".latex", ".html", ".htm"}
 ACTIVE = {"running", "queued"}
@@ -150,8 +151,12 @@ def create(entries: list[dict[str, str]], base: Path, *, lang: str, backend: str
             if not paper:
                 raise ValueError("Missing paper")
             p = _input(paper, base)
-            if screen and (p is None or data):
-                raise ValueError("Local screen needs a paper file only")
+            if screen and p is None:
+                raise ValueError("Local screen needs a paper file")
+            if screen:
+                data = ""  # it reads the paper alone, so one list serves for screening and for hunting
+            elif p and not data and not (astra_max and not research):
+                data = data_for(p)
             d = _input(data, base, data=True) if data else None
             if d and d.is_dir():
                 if not astra_max:

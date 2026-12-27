@@ -37,12 +37,32 @@ def _server_class():  # noqa: ANN202
         return FastMCP
 
 
+def _stemma_server(case_dir: str):  # noqa: ANN202
+    """The genealogist's own tools: a tree of people and papers, no hunt."""
+    from econoclast.stemma import Stemma
+    from econoclast.stemma.tools import Genealogy, add_tools
+
+    mcp = _server_class()("econoclast-stemma", instructions="Find the people, draw their academic family tree, hang their papers on it.")
+
+    async def ask(fn, *a, **kw):  # noqa: ANN001, ANN002, ANN202
+        try:
+            return await anyio.to_thread.run_sync(lambda: fn(*a, **kw))
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
+
+    add_tools(mcp, Genealogy(Stemma(case_dir)), ask, attached=False)
+    return mcp
+
+
 def build_server(case_dir: str):  # noqa: ANN201
+    if Case(case_dir).meta().get("kind") == "stemma":
+        return _stemma_server(case_dir)
     arsenal = Arsenal(Case(case_dir))
     attached = arsenal.case.meta().get("status") == "attached"
     mcp = _server_class()("econoclast-arsenal", instructions=(
         "Hunt for fabrication, tampering, copying and spin in a research paper. "
-        + ("Start each paper with open_case, which returns your standing orders. " if attached else "")
+        + ("Start each paper with open_case, which returns your standing orders. To collect every paper of a scholar or of "
+           "a whole institution first, start with open_stemma. " if attached else "")
         + "proclaim gives each station's orders, inflict_wound records what you found and pronounce_verdict closes the "
           "case with your fraud ruling and the probability of each kind."))
 
@@ -73,6 +93,11 @@ def build_server(case_dir: str):  # noqa: ANN201
             return await thread(fn, *a, **kw)
         except Exception as exc:  # noqa: BLE001
             return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
+
+    if attached:
+        from econoclast.stemma.tools import Genealogy, add_tools
+
+        add_tools(mcp, Genealogy(), ask, attached=True)
 
     # ------------------------------------------------------------- walk
     @mcp.tool()
@@ -332,8 +357,22 @@ def build_server(case_dir: str):  # noqa: ANN201
     @mcp.tool()
     async def fabrica_run(script: str, timeout_sec: int = 900, args: list[str] | None = None) -> dict:
         """Run a script from the case folder inside the workshop (.py with the workshop Python, .R with
-        Rscript, .sh with bash). Returns stdout/stderr tails and the files it created."""
+        Rscript, .sh with bash). Returns stdout/stderr tails and the files it created. Scripts can import
+        econoclast's own estimators and forensic tests: see instruments()."""
         return await ask(arsenal.fabrica_run, script, timeout_sec, args)
+
+    @mcp.tool()
+    async def instruments() -> dict:
+        """The quant kernel your scripts can import: every estimator and forensic test econoclast ships, with signatures,
+        and the instruments earlier hunts forged. Use what fits, rewrite what almost fits, write what is missing."""
+        return await ask(arsenal.instruments)
+
+    @mcp.tool()
+    async def keep_instrument(script: str, name: str, purpose: str, trial: str = "") -> dict:
+        """Keep a test or estimator you wrote for every later hunt (from forged import <name>). script: a .py module in this
+        case; purpose: what it catches, on what data, and what its answer means; trial: a script that imports it as
+        forged.<name> and fails unless it catches a simulated fake and clears a simulated honest dataset."""
+        return await ask(arsenal.keep_instrument, script, name, purpose, trial)
 
     @mcp.tool()
     def reproduce(what: str, paper_value: float, reproduced_value: float, paper_se: float | None = None,
@@ -353,7 +392,9 @@ def build_server(case_dir: str):  # noqa: ANN201
 
         spec keys: data (path), outcome, treatment, controls_pool [cols], controls_mode
         (auto|powerset|allnone|incremental), fixed_effects [[cols], ...], cluster [col, ...],
-        sample_filters [pandas query strings], estimator (ols|iv|logit), instruments, endogenous,
+        sample_filters [pandas query strings], estimator (ols|iv|logit, or your own: "code/fit.py" with
+        fit(df, spec) -> {"coef", "se"} and optionally "p", "t", "n"; spec holds outcome, treatment, controls, fe, cluster,
+        instruments, endogenous), instruments, endogenous,
         required_controls (always included), preferred_sign (+1/-1), min_effect (positive, needs sign and
         effect_unit), effect_unit, reference {controls,fe,cluster,filter}, max_specs. Include the empty
         choices explicitly when admissible. RDD and DiD options follow. RDD: running_var, cutoff; DiD: unit, time, treated, treat_time,

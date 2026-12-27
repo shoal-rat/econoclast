@@ -429,6 +429,11 @@ export class Director {
     if (ev.step === "build") {
       this.st.flashAt(0.18);
       this.st.float(800, 420, t("forge_ready"), ev.ok ? "gold" : "red");
+    } else if (ev.step === "keep") {  // a blade of the Sicarius's own making goes up on the wall
+      const L = LAYOUT.fabrica;
+      this.st.pose("sic", "forge");
+      this.st.sparks(L.anvil[0], L.anvil[1], 40, "#ffd27a");
+      this.st.float(800, 420, `${t("forge_keep")}: ${ev.name}`, ev.ok ? "gold" : "red");
     } else {
       const L = LAYOUT.fabrica;
       this.st.sparks(L.anvil[0], L.anvil[1], ev.ok ? 26 : 12, ev.ok ? "#ffd27a" : "#ff6b4a");

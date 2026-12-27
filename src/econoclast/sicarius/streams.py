@@ -84,7 +84,7 @@ def summarize(name: str, args: dict[str, Any]) -> str:
     if name.startswith("mcp__"):
         tool = name.split("__")[-1]
         key = next((str(a[k]) for k in ("station", "title", "query", "url_or_doi", "url", "path", "script",
-                                        "what", "blade", "series", "headline") if a.get(k)), "")
+                                        "what", "blade", "series", "headline", "name", "person") if a.get(k)), "")
         return _short(f"{tool} {key}".strip())
     return _short(name)
 

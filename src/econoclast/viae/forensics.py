@@ -120,6 +120,9 @@ def last_digits(series) -> dict:  # noqa: ANN001
 
 
 def benford(series) -> dict:  # noqa: ANN001
+    """First digits against Benford's law. Needs 200+ positive values across three orders of magnitude; prices, incomes and
+    trade flows follow it, ages and scales never do.
+    """
     x = series.dropna().astype(float)
     x = x[x > 0]
     if len(x) < 200 or (x.max() / max(x.min(), 1e-12)) < 1000:
@@ -133,6 +136,7 @@ def benford(series) -> dict:  # noqa: ANN001
 
 
 def heaping(series) -> dict:  # noqa: ANN001
+    """Whole numbers piling up on multiples of 5 and 10: honest in recalled answers, odd in anything a machine measured."""
     x = series.dropna()
     if len(x) < 100 or not _numeric(x):
         return {"ran": False}
@@ -151,6 +155,7 @@ _SHARES = {"pct", "percent", "percentage", "share"}
 
 
 def impossible(df) -> list[dict]:  # noqa: ANN001
+    """Values a column's name rules out: negative wages or counts, shares outside 0 to 100, ages above 120."""
     out = []
     for c in df.columns:
         s = df[c]
@@ -204,6 +209,7 @@ def carlisle(df, treatment: str, covariates: list[str]) -> dict:  # noqa: ANN001
 
 def scan(df, *, treatment: str = "", covariates: list[str] | None = None,  # noqa: ANN001
          id_cols: list[str] | None = None, columns: list[str] | None = None) -> dict:
+    """The first pass over a dataset: duplicates, last digits, Benford, heaping, impossible values, balance too good to be true."""
     cols = [c for c in (columns or list(df.columns)) if c in df.columns]
     flags: list[dict] = []
     dup = duplicates(df, id_cols)

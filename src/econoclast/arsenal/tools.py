@@ -578,6 +578,35 @@ class Arsenal:
             self.case.emit("forge", step="run", status="done", script=script, ok=res.get("ok", False), script_record=script_record,
                            seconds=res.get("seconds"), new_files=res.get("new_files", [])[:10])
 
+    def instruments(self) -> dict[str, Any]:
+        """What the agent's scripts can import, and what earlier hunts left on the shelf."""
+        from econoclast import fabrica
+        from econoclast.fabrica import kernel
+
+        return {"forged": kernel.kept(), "built_in": kernel.built_in(), "python": str(fabrica.python_path()),
+                "source": str(kernel.lib() / "econoclast"),
+                "how": "Import these from any script you run with fabrica_run, read their source, change them, or write what is missing. "
+                       "Read a forged instrument before you rely on it."}
+
+    def keep_instrument(self, script: str, name: str, purpose: str, trial: str = "") -> dict[str, Any]:
+        from econoclast.fabrica import kernel
+
+        try:
+            source, check = (artifact_ref(self.case.root, x) if x else None for x in (script, trial))
+        except ValueError as exc:
+            return {"ok": False, "error": str(exc)}
+        assert source is not None
+        res = kernel.keep(self._resolve(source["path"]), name, purpose, case=self.case.id, cwd=self.case.root,
+                          check=self._resolve(check["path"]) if check else None)
+        if res["ok"]:
+            self.case.emit("forge", step="keep", status="done", name=res["name"], purpose=res["purpose"], ok=res["trial"] != "failed",
+                           trial=res["trial"], script=source["path"])
+            res["next"] = {"passed": "On the shelf for every later hunt.",
+                           "failed": "On the shelf, marked as failing its trial. Fix it and keep it again under the same name.",
+                           "none": "On the shelf, untried. A trial on a simulated fake and a simulated honest dataset tells the next hunt "
+                                   "how far to trust it."}[res["trial"]]
+        return res
+
     def reproduce(self, what: str, paper_value: float, reproduced_value: float,
                   paper_se: float | None = None, reproduced_se: float | None = None,
                   script: str = "", note: str = "", inputs: list[str] | None = None, output: str = "",
@@ -630,10 +659,17 @@ class Arsenal:
         except ValueError as exc:
             return {"ok": False, "message": str(exc)}
         spec["data"] = str(self._resolve(dataset["path"]))
+        own = str(spec.get("estimator") or "").endswith(".py")
+        script_ref = None
+        if own:
+            try:
+                script_ref, spec["estimator"] = self._own_script(spec["estimator"])
+            except ValueError as exc:
+                return {"ok": False, "message": str(exc)}
         self.case.emit("viae", status="start", outcome=spec.get("outcome"), treatment=spec.get("treatment"))
         try:
             cfg = SpecConfig.from_dict(spec)
-            result = run_replication(cfg)
+            result = self._own_roads(spec) if own else run_replication(cfg)
             result["input"] = dataset
         except Exception as exc:  # noqa: BLE001
             self.case.emit("viae", status="failed", note=str(exc)[:300])
@@ -644,7 +680,7 @@ class Arsenal:
         curve = SpecCurve.from_dict(result["spec_curve"])
         png = plot_spec_curve(curve, str(out_dir / "spec_curve.png"), zh=self.case.meta().get("lang") == "zh")
         wounds = viae_wounds(result, artifact="out/viae.json")
-        manifest = [dataset, artifact_ref(self.case.root, "out/viae.json")]
+        manifest = [dataset, *([script_ref] if script_ref else []), artifact_ref(self.case.root, "out/viae.json")]
         theirs = self.case.meta().get("lang") == "zh"  # the report is in Chinese: the agent writes these itself
         for w in wounds if not theirs else []:
             w.data = {**w.data, "manifest": manifest, "version": self.case.meta().get("paper_version")}
@@ -669,6 +705,35 @@ class Arsenal:
                 "next": "Compare the paper's road with its neighbours. When only that road works, the authors picked it."
                         + (" The wound above is yours to judge: when the paper itself admits this, record it again under the same "
                            "title with a lower severity." if wounds and not theirs else "")}
+
+    def _own_script(self, name: str) -> tuple[dict | None, str]:
+        """The agent's estimator, from this case or from the shelf of forged instruments."""
+        from econoclast.fabrica import kernel
+
+        if self.case.meta().get("case_materials_only"):
+            raise ValueError("This hunt keeps your code inside its own sandbox. Call run_multiverse(SpecConfig(...), fit=fit) from "
+                             "econoclast.viae in a script of yours, and give its output file to inflict_wound.")
+        if name.startswith("forged/") and (shelf := kernel.forged() / Path(name).name).is_file():
+            return None, str(shelf)
+        ref = artifact_ref(self.case.root, name)
+        return ref, str(self._resolve(ref["path"]))
+
+    def _own_roads(self, spec: dict[str, Any]) -> dict[str, Any]:
+        """The thousand roads with the agent's estimator, run in the workshop."""
+        from econoclast import fabrica
+        from econoclast.fabrica import kernel
+
+        plan, answer = self.case.path("out", "viae_spec.json"), self.case.path("out", "viae.json")
+        plan.write_text(json.dumps(spec, ensure_ascii=False), encoding="utf-8")
+        answer.unlink(missing_ok=True)
+        if not fabrica.python_path().exists():
+            fabrica.build()
+        kernel.install(fabrica.venv_dir())
+        res = fabrica.run_script(kernel.lib() / "econoclast" / "fabrica" / "roads.py", cwd=self.case.root,
+                                 args=[str(plan), str(answer)], timeout=3600)
+        if not res["ok"] or not answer.exists():
+            raise RuntimeError((res.get("error") or res.get("stderr_tail") or "it stopped without a result")[-900:])
+        return json.loads(answer.read_text(encoding="utf-8"))
 
     def _evidence(self, paths: list[str] | None) -> tuple[list[dict], list[str]]:
         """The files that exist, with their sizes, and the names of those that do not."""

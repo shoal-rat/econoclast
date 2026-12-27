@@ -5,10 +5,13 @@ from __future__ import annotations
 import logging
 import os
 
-from rich.console import Console
-from rich.logging import RichHandler
+try:
+    from rich.console import Console
+    from rich.logging import RichHandler
 
-console = Console(stderr=True)
+    console = Console(stderr=True)
+except ImportError:  # imported from a script in the workshop, which has no rich
+    RichHandler = console = None  # type: ignore[assignment,misc]
 
 _CONFIGURED = False
 
@@ -22,7 +25,7 @@ def setup_logging(level: str | int | None = None) -> None:
         return
 
     resolved = _coerce_level(level if level is not None else os.getenv("ECONOCLAST_LOG_LEVEL", "INFO"))
-    handler = RichHandler(
+    handler = logging.StreamHandler() if RichHandler is None else RichHandler(
         console=console,
         rich_tracebacks=True,
         show_path=False,

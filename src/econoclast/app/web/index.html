@@ -57,29 +57,43 @@
       <form id="offer" class="ansata" autocomplete="off">
         <h1 data-i18n="offer_title">Bring a decree to the Sicarius</h1>
         <p class="lede" data-i18n="offer_lede">A paper is an emperor's decree. Name it and the assassin will find where it bleeds.</p>
-        <label class="field big">
+        <div class="seg" id="seg-what" role="group"></div>
+        <label class="field big for-paper">
           <span data-i18n="paper_label">The paper</span>
           <input id="in-paper" type="text" data-i18n-ph="paper_ph" placeholder="Link, DOI, arXiv id, or title">
         </label>
-        <div class="filerow">
+        <label class="field big for-scholar" hidden>
+          <span data-i18n="stemma_name"></span>
+          <input id="in-name" type="text" data-i18n-ph="stemma_name_ph">
+        </label>
+        <label class="field big for-scholar for-institution" hidden>
+          <span data-i18n="stemma_place"></span>
+          <input id="in-place" type="text" data-i18n-ph="stemma_place_ph">
+        </label>
+        <div class="filerow for-paper">
           <button type="button" class="ghost" id="pick-paper" data-i18n="pick_pdf">Choose a PDF…</button>
           <span class="picked" id="paper-picked"></span>
         </div>
         <details id="more">
           <summary data-i18n="more">More orders</summary>
-          <label class="field"><span data-i18n="claim_label">Claim to test (optional)</span>
+          <label class="field for-scholar for-institution" hidden><span data-i18n="stemma_since"></span>
+            <input id="in-since" type="text" inputmode="numeric" maxlength="4" data-i18n-ph="stemma_since_ph"></label>
+          <label class="field for-scholar for-institution" hidden><span data-i18n="stemma_limit"></span>
+            <input id="in-limit" type="text" inputmode="numeric" maxlength="6" data-i18n-ph="stemma_limit_ph"></label>
+          <label class="field for-paper"><span data-i18n="claim_label">Claim to test (optional)</span>
             <input id="in-claim" type="text" data-i18n-ph="claim_ph" placeholder="Default: the headline result"></label>
-          <div class="filerow">
+          <div class="filerow for-paper">
             <button type="button" class="ghost" id="pick-data" data-i18n="pick_data">Add a dataset…</button>
             <span class="picked" id="data-picked"></span>
           </div>
           <div class="seg" id="seg-agent"></div>
-          <div class="seg" id="seg-depth"></div>
+          <div class="seg for-paper" id="seg-depth"></div>
         </details>
         <button type="submit" class="tessera" id="go" data-i18n="unleash">Unleash the Sicarius</button>
         <div class="offer-links">
           <button type="button" class="ghost" id="demo" data-i18n="demo">Watch a demonstration</button>
           <button type="button" class="ghost" id="batch-open" data-i18n="batch" aria-haspopup="dialog">Batch review</button>
+          <button type="button" class="ghost" id="stemma-open" data-i18n="stemma" aria-haspopup="dialog">Family trees</button>
         </div>
         <p class="note" id="offer-note"></p>
       </form>
@@ -129,6 +143,32 @@
     </form>
     <p class="note" role="alert" id="batch-error"></p>
     <button type="button" class="ghost" id="batch-refresh" data-i18n="batch_refresh" hidden></button>
+  </dialog>
+
+  <dialog id="stemma" class="ansata" aria-labelledby="stemma-title">
+    <div class="batch-head">
+      <h2 id="stemma-title"></h2>
+      <button type="button" class="ghost" id="stemma-close" data-i18n="batch_close">Close</button>
+    </div>
+    <section id="stemma-past" hidden>
+      <p id="stemma-none" data-i18n="stemma_none"></p>
+      <ol id="stemma-list" class="ledger"></ol>
+    </section>
+    <section id="stemma-view" hidden>
+      <p id="stemma-progress" role="status"></p>
+      <progress id="stemma-bar" value="0" max="1"></progress>
+      <div id="stemma-tree"></div>
+      <ol id="stemma-log"></ol>
+      <div class="batch-actions">
+        <button type="button" id="stemma-back" class="ghost" data-i18n="stemma"></button>
+        <button type="button" id="stemma-page" class="ghost" data-i18n="stemma_page" hidden></button>
+        <button type="button" id="stemma-folder" class="ghost" data-i18n="stemma_folder" hidden></button>
+        <button type="button" id="stemma-pause" class="ghost" data-i18n="stemma_pause" hidden></button>
+        <button type="button" id="stemma-resume" class="ghost" hidden></button>
+        <button type="button" id="stemma-hunt" class="tessera" hidden></button>
+      </div>
+    </section>
+    <p class="note" role="alert" id="stemma-error"></p>
   </dialog>
 
   <div id="plea" class="modal" hidden>
