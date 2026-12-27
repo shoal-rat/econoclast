@@ -21,6 +21,9 @@ def _q(term: str) -> str:
 
 def compare_models(data: str, outcome: str, simple_terms: list[str], extra_terms: list[str], *,
                    cluster: str = "", folds: int = 5, seed: int = 0) -> dict:
+    """Does the extra machinery earn its keep? The simple model against the full one: AIC, BIC, a likelihood-ratio test
+    and the error on data neither has seen.
+    """
     import statsmodels.formula.api as smf
     from scipy import stats
 

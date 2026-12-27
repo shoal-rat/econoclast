@@ -106,6 +106,9 @@ def prepare_environment(case: Case, packages: list[str]) -> dict:
             ok = True
     except (OSError, subprocess.TimeoutExpired) as exc:
         detail = str(exc)
+    from econoclast.fabrica import kernel
+
+    kernel.copy_into(dest)  # econoclast's own estimators and tests, importable offline too
     versions = sorted(item.name.removesuffix(".dist-info") for item in dest.glob("*.dist-info"))
     seconds = round(time.monotonic() - started, 2)
     case.emit("forge", step="build", status="done", ok=ok, seconds=seconds, python=py,

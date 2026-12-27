@@ -33,6 +33,9 @@ def callaway_santanna(
     df: pd.DataFrame, *, unit: str, time: str, outcome: str, cohort: str,
     control: str = "notyet", bootstrap: int = 200, seed_offset: int = 0,
 ) -> dict:
+    """Callaway-Sant'Anna group-time effects for staggered adoption, with the overall ATT, the event study and bootstrap SEs.
+    ``cohort`` is the first treated period, 0 for never.
+    """
     wide = df.pivot_table(index=unit, columns=time, values=outcome, aggfunc="mean")
     coh = df.groupby(unit)[cohort].first().reindex(wide.index)
     times = sorted(c for c in wide.columns if pd.notna(c))

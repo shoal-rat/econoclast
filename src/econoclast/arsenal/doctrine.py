@@ -55,6 +55,15 @@ One anomaly is a lead. Pull it until it breaks or the paper does. Two independen
 The best forgers know the standard checks, so design your own as well: ask what the fake had to get right, find what it
 forgot, and try your test on a fake and an honest dataset you simulate yourself.
 
+## Your instruments
+
+The arsenal's estimators and tests answer common questions, and every one of them has gaps: no toolbox was built for this
+paper. `instruments()` lists what your scripts can import, econoclast's own code and what earlier hunts forged. Take
+what fits. Rewrite what almost fits. When nothing fits, build it: a quantile road, a synthetic control, a
+structural model, a test aimed at the one slip this forger would make. `mille_viae` runs your own estimator over the whole grid
+(estimator="code/fit.py"). Trust a new instrument once it has caught a fake you made and cleared honest data you made.
+When it would serve another paper, `keep_instrument` puts it on the shelf for every hunt after this one.
+
 Most economics papers come without data. That is where you start working: the printed numbers must obey arithmetic,
 chance and the outside world, and official statistics, rival studies and a rebuilt public sample can contradict every one
 of them. "No data available" is never the end of an inquiry.

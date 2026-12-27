@@ -49,7 +49,9 @@ own agent.
 | `table_forensics(locator, ...)` | Scriptorium | no data needed: SDs too large for their own minimum and maximum, standard errors that do not follow from the SDs, impossible percentages, parts that do not add up, groups that do not pool, SDs too alike, arms too balanced, independent estimates that agree or succeed too often |
 | `match_source(path, other, other_label)` | Palatium, Horreum | was it taken from somewhere else: shared runs of numbers, estimates and passages between two papers; pasted, blurred or identically distributed columns between two datasets, and rows of one that are rows of the other in disguise (shuffled, renumbered, rescaled) |
 | `audit_selection(path, unit, used, ...)` | Horreum, Aula | puts the countries, years or firms the authors left out back in, and says how rarely a random sample does as well as theirs |
-| `mille_viae(spec)` | Aula | the specification curve plus RDD and DiD design checks; records computed wounds itself |
+| `mille_viae(spec)` | Aula | the specification curve plus RDD and DiD design checks; records computed wounds itself. `estimator` may be a script of the agent's own |
+| `instruments()` | all | what the agent's scripts can import: Econoclast's own estimators and tests, and those earlier hunts kept |
+| `keep_instrument(script, name, purpose, trial)` | all | put a tool the agent wrote on the shelf for later hunts, with the result of its trial on a planted fake and honest data |
 | `investigation_schema()` | all | what a wound can say about who did what, why, and how probable each explanation is |
 | `review_claim(...)` | Curia | quantitative, qualitative or mixed review, sources, adverse evidence and reconciliation |
 | `inflict_wound(blade, ...)` | all | record a finding; a quote or artifact that cannot be found is flagged and weighs less |
@@ -60,6 +62,50 @@ own agent.
 The core instructions live in `arsenal/doctrine.py`. `proclaim` retrieves station and method notes from
 `arsenal/guidance.py` on demand. The selected [review mode](batch-audit.md) determines which tools
 the agent can call.
+
+## Instruments of the agent's own
+
+The tools above have gaps, so the agent can fill them. Scripts run with `fabrica_run` can import Econoclast's own code:
+
+```python
+from econoclast.viae.tampering import noisy_copies
+from econoclast.viae import SpecConfig, run_multiverse
+from forged import steady_steps          # kept by an earlier hunt
+```
+
+To run an estimator of its own through the whole specification grid, the agent writes a file with one function and passes it
+as `"estimator": "code/median.py"`:
+
+```python
+def fit(df, spec):   # spec: outcome, treatment, controls, fe, cluster, weights, ...
+    ...
+    return {"coef": b, "se": se}   # p and n are optional
+```
+
+`keep_instrument` copies a script to `~/.econoclast/fabrica/forged/`, where every later hunt can import it. The label says who
+kept it, what it does and whether its trial passed; a failed trial is recorded, not refused, and an older version stays in
+`older/`. This is code an agent wrote and it runs in later hunts, so look at the shelf now and then:
+
+```bash
+econoclast instruments
+econoclast instruments --forget steady_steps
+```
+
+With `--no-research` the grid keeps to the built-in estimators, because the agent's own code then stays in Codex's sandbox.
+
+## Collecting papers
+
+An MCP session can also gather a scholar's or an institution's papers. [What it does](stemma.md)
+
+| Tool | What it does |
+|---|---|
+| `open_stemma(name, institution, ...)` | start a family tree, or take one up again |
+| `find_institution`, `find_scholar`, `match_roster` | look up places and people in OpenAlex and Semantic Scholar |
+| `record_people(people, links)` | put people and advisor links on the tree |
+| `gather_works()`, `list_papers()`, `drop_papers(...)` | publication lists, merged by paper; take out a namesake's |
+| `download_papers(minutes)` | fetch the pending papers one by one |
+| `attach_paper(...)`, `confirm_papers(...)` | file a copy the agent found; settle a doubtful one |
+| `close_stemma(summary)` | write the tree, the list and the CSV |
 
 ## Saying what happened
 

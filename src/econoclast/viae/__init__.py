@@ -9,6 +9,7 @@ then turns what it finds into wounds.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any
 
@@ -35,10 +36,10 @@ __all__ = [
 ]
 
 
-def run_replication(config: SpecConfig) -> dict[str, Any]:
+def run_replication(config: SpecConfig, fit: Callable | None = None) -> dict[str, Any]:
     """Run every applicable replication check and return a structured result."""
     out: dict[str, Any] = {}
-    curve = run_multiverse(config)
+    curve = run_multiverse(config, fit)
     out["spec_curve"] = curve.to_dict()
     out["spec_curve"]["config"] = {k: v for k, v in asdict(config).items() if k != "data"}
 

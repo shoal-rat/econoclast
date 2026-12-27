@@ -207,6 +207,22 @@ export class Chronicle {
       this.li("c-card info", `<div class="k">${t("the_decree")}</div><div class="t">${escapeHtml(ev.title)}</div>`);
     } else if (k === "intel" && ev.about === "target") {
       this.li("c-card info", `<div class="k">${t("decree")}</div><div class="t">${escapeHtml(ev.claim)}</div>`);
+    } else if (k === "forge" && ev.step === "keep") {
+      this.li("c-card info", `<div class="k">Fabrica · ${t("forge_keep")}</div><div class="t">${escapeHtml(ev.name)}${ev.trial === "passed" ? " ✓" : ev.trial === "failed" ? " ✕" : ""}</div>
+        <q>${escapeHtml(ev.purpose || "")}</q>`);
+    } else if (k === "stemma.phase") {
+      this.li("c-st", `${t(`stemma_${ev.phase}`)} <small>${time}</small>`);
+    } else if (k === "stemma.people") {
+      this.li("c-tool", `<img src="assets/res/lamp.png" alt=""><span>+${ev.new} · ${ev.total} ${t("ev_people")}</span>`);
+    } else if (k === "stemma.works") {
+      this.li("c-tool", `<img src="assets/res/lamp.png" alt=""><span>${escapeHtml(ev.person)}: +${ev.added} ${t("ev_works")} · ${t("ev_total")} ${ev.total}</span>`);
+    } else if (k === "stemma.dropped") {
+      this.li("c-tool", `<span>−${ev.n} ${t("ev_dropped")}${ev.why ? ": " + escapeHtml(ev.why) : ""}</span>`);
+    } else if (k === "stemma.paper") {
+      const got = ["ok", "doubtful"].includes(ev.state);
+      this.li(`c-tool ${got ? "got" : "err"}`, `<span>${got ? "✓" : "✕"} ${ev.year || ""} ${escapeHtml(ev.title)}</span>`).title = ev.why || ev.file || "";
+    } else if (k === "stemma.closed") {
+      if (ev.summary) this.li("c-card info", `<div class="k">Stemma</div><div class="t">${escapeHtml(ev.summary)}</div>`);
     } else if (k === "spawn") {
       this.li("c-tool", `<img src="assets/res/sica.png" alt=""><span>${t("conspirator")}: ${escapeHtml(ev.task || "")}</span>`);
     } else if (k === "busy") {

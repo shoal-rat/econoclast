@@ -5,6 +5,20 @@ All notable changes to Econoclast are documented here. Format follows
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-27 · Family trees
+
+### Added
+- **From a name to a folder of papers.** Name a scholar and where they work, or an institution alone: `econoclast stemma`,
+  the app's new *A scholar* and *An institution*, or `open_stemma` over MCP. The agent draws the academic family tree, then
+  the papers are downloaded one by one and can go straight to a batch review. [Guide](docs/stemma.md)
+- **The agent brings its own instruments.** Its scripts can import Econoclast's estimators and tests, `mille_viae` runs an
+  estimator the agent wrote over the whole grid, and `keep_instrument` keeps a good one for later hunts. `econoclast instruments`
+  lists them.
+
+### Changed
+- `batch --screen` accepts a list with a data column and reads the papers alone, so one CSV serves for screening and for
+  hunting. Queued papers that came from a family tree bring their replication data along.
+
 ## [2.2.0] - 2026-12-27 · Blind justice
 
 ### Added

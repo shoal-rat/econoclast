@@ -101,4 +101,5 @@ def _ce_checks(text: str):
 
 
 def table_checks(text: str) -> list[dict]:
+    """Printed summary tables against arithmetic: SDs beyond what the range allows, consumption-equivalents that do not add up."""
     return [*_sd_checks(text), *_ce_checks(text)]

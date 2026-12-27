@@ -248,6 +248,78 @@ class Api:
 
         return batch.pause(batch_id)
 
+    # ----------------------------------------------------------- stemmata
+    def begin_stemma(self, params: dict[str, Any]) -> dict[str, Any]:
+        """A scholar's papers (name, institution) or a whole institution's (institution alone)."""
+        from econoclast.sicarius import launch_detached
+        from econoclast.stemma import Stemma
+        from econoclast.stemma.agent import begin
+
+        p = params or {}
+        name, place = str(p.get("name") or "").strip(), str(p.get("institution") or "").strip()
+        if not name and not place:
+            return {"error": "stemma_empty"}
+        st = Stemma.start(name=name, institution=place, lang=str(p.get("lang") or self._default_lang()),
+                          backend=str(p.get("backend") or "auto"), since=_number(p.get("since")), limit=_number(p.get("limit")))
+        if problem := begin(st, self._settings):
+            shutil.rmtree(st.root)
+            return {"error": problem}
+        launch_detached(st)
+        return {"id": st.id}
+
+    def list_stemmata(self) -> list[dict[str, Any]]:
+        from econoclast.stemma import list_stemmata
+
+        return list_stemmata()
+
+    def stemma(self, stemma_id: str, since: int = 0) -> dict[str, Any]:
+        """How a stemma stands: counts, the tree as SVG, and the events after ``since``."""
+        from econoclast.stemma import Stemma
+        from econoclast.stemma.draw import tree
+
+        st = Stemma.load(stemma_id)
+        meta, d = st.meta(), st.data()
+        return {**st.summary(), "summary": meta.get("summary"), "paused": meta.get("paused"), "tree": tree(meta, d),
+                "events": st.events(int(since))[-_MAX_EVENTS:]}
+
+    def pause_stemma(self, stemma_id: str) -> dict[str, Any]:
+        from econoclast.sicarius import stop
+        from econoclast.stemma import Stemma
+
+        stop(Stemma.load(stemma_id))
+        return {"id": stemma_id}
+
+    def resume_stemma(self, stemma_id: str) -> dict[str, Any]:
+        from econoclast.sicarius import launch_detached
+        from econoclast.stemma import Stemma
+        from econoclast.stemma.agent import begin
+
+        st = Stemma.load(stemma_id)
+        st.reopen()
+        if st.meta().get("status") == "attached":  # begun in somebody's own session, gone on with here
+            begin(st, self._settings)
+            st.update_meta(status="aborted")
+        if not st.claim():
+            return {"error": "running"}
+        launch_detached(st, resume=True)
+        return {"id": stemma_id}
+
+    def open_stemma(self, stemma_id: str, what: str = "page") -> dict[str, Any]:
+        from econoclast.stemma import Stemma
+
+        st = Stemma.load(stemma_id)
+        if what == "page":
+            st.publish()
+        _open(st.path("papers") if what == "papers" else st.path("index.html"))
+        return {"ok": True}
+
+    def stemma_papers(self, stemma_id: str) -> list[str]:
+        """The downloaded PDFs, ready for the batch form."""
+        from econoclast.stemma import Stemma
+
+        st = Stemma.load(stemma_id)
+        return [str(st.path("papers", p["file"])) for p in sorted(st.data()["papers"], key=lambda p: -(p.get("year") or 0)) if p.get("file")]
+
     def _take(self, case: Case, sub: str, path: Any, upload: Any) -> str:
         """Copy a picked file or an uploaded blob into the case; return its case-relative path."""
         dest_dir = case.path(sub)
@@ -403,6 +475,11 @@ class Api:
             except (OSError, json.JSONDecodeError):
                 continue
         return {"events": []}
+
+
+def _number(value: Any) -> int:
+    digits = re.sub(r"\D", "", str(value or ""))
+    return int(digits[:6]) if digits else 0
 
 
 def _safe(name: str) -> str:

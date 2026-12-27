@@ -8,8 +8,6 @@ from difflib import get_close_matches
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 
 @dataclass
 class SpecConfig:
@@ -27,7 +25,7 @@ class SpecConfig:
     fixed_effects: list[list[str]] = field(default_factory=list)  # FE options (each a list of cols)
     cluster: list[str] = field(default_factory=list)  # cluster-SE options ("" = robust HC1)
     sample_filters: list[str] = field(default_factory=list)  # pandas .query strings ("" = full)
-    estimator: str = "ols"  # ols | iv | logit
+    estimator: str = "ols"  # ols | iv | logit | a .py file with fit(df, spec)
     instruments: list[str] = field(default_factory=list)  # for iv
     endogenous: str = ""  # for iv; defaults to `treatment`
     controls_mode: str = "auto"  # auto | powerset | allnone | incremental
@@ -53,8 +51,8 @@ class SpecConfig:
             raise ValueError("preferred_sign must be -1, 0 or 1")
         if not isinstance(self.max_specs, int) or isinstance(self.max_specs, bool) or self.max_specs < 1:
             raise ValueError("max_specs must be a positive integer")
-        if self.estimator not in {"ols", "iv", "logit"}:
-            raise ValueError("estimator must be ols, iv or logit")
+        if self.estimator not in {"ols", "iv", "logit"} and not str(self.estimator).endswith(".py"):
+            raise ValueError("estimator must be ols, iv, logit or a .py file with your own fit(df, spec)")
         if self.controls_mode not in {"auto", "powerset", "allnone", "incremental"}:
             raise ValueError("invalid controls_mode")
         if not isinstance(self.effect_unit, str):
@@ -72,6 +70,8 @@ class SpecConfig:
 
     @classmethod
     def from_yaml(cls, path: str | Path) -> SpecConfig:
+        import yaml
+
         with open(path, encoding="utf-8") as fh:
             return cls.from_dict(yaml.safe_load(fh) or {})
 
@@ -113,6 +113,8 @@ class SpecConfig:
         )
 
     def to_yaml(self) -> str:
+        import yaml
+
         return yaml.safe_dump(asdict(self), sort_keys=False)
 
 

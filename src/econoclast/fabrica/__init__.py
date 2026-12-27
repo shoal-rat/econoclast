@@ -4,7 +4,7 @@ One shared Python environment under ``~/.econoclast/fabrica/venv`` with a lean
 econometrics stack preinstalled (pandas, statsmodels, linearmodels, rdrobust, ...). The agent adds whatever else a paper needs, writes its replication
 scripts into the case folder, and runs them here, so its own code never touches the
 interpreter Econoclast itself runs in. Built with ``uv`` when present (seconds), else
-with ``venv`` + ``pip``.
+with ``venv`` + ``pip``. ``kernel.py`` makes Econoclast's own estimators and forensic tests importable there.
 """
 
 from __future__ import annotations
@@ -108,6 +108,10 @@ def build(extra: list[str] | None = None, *, timeout: float = 1200.0) -> dict:
                     [str(py), "-m", "pip", "install", "-q", pkg]
                 log_lines.append(_run(single, timeout / 4)[1])
 
+    if py.exists():
+        from econoclast.fabrica import kernel
+
+        kernel.install(venv_dir())
     installed = _installed()
     manifest = {"python": str(py), "packages": sorted(installed), "built": time.time()}
     (root() / "manifest.json").write_text(json.dumps(manifest, indent=1))
@@ -135,6 +139,10 @@ def run_script(script: str | Path, *, cwd: str | Path, timeout: float = 900.0,
     if suffix == ".py":
         if not python_path().exists():
             build()
+        else:
+            from econoclast.fabrica import kernel
+
+            kernel.install(venv_dir())
         cmd = [str(python_path()), str(script)]
     elif suffix == ".r":
         rs = shutil.which("Rscript")
