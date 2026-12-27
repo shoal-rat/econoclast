@@ -21,7 +21,7 @@ from econoclast.case.presentation import (
 from econoclast.case.score import compute_fragility, rule
 from econoclast.case.store import Case
 from econoclast.log import get_logger
-from econoclast.world import SEVERITY_LATIN, blade
+from econoclast.world import SEVERITY_LATIN, blade, percent
 
 log = get_logger("tabula")
 _SEV_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
@@ -134,7 +134,7 @@ def render_markdown(d: dict) -> str:
             lines += [_plain(d["ruling"]["case"]), ""]
         if d["ruling"].get("odds"):
             lines += ["| " + ("可能的情形" if zh else "What may have happened") + " | " + ("概率" if zh else "Probability") + " |",
-                      "|---|---:|", *(f"| {o['zh'] if zh else o['en']} | {o['p']:.0%} |" for o in d["ruling"]["odds"]), "",
+                      "|---|---:|", *(f"| {o['zh'] if zh else o['en']} | {percent(o['p'])} |" for o in d["ruling"]["odds"]), "",
                       *(f"- **{o['zh'] if zh else o['en']}**: {_plain(o['why'])}" for o in d["ruling"]["odds"] if o.get("why")), ""]
     for item in d.get("priority", []):
         lines += ["> **" + _plain(item) + "**", ""]
@@ -168,7 +168,7 @@ def render_markdown(d: dict) -> str:
         mark = "" if w.get("verified") is not False else " (evidence unverified)"
         lines.append(f"### [{w['severity']}] {w['title']}")
         lines.append(f"*{bl} · {SEVERITY_LATIN.get(w['severity'], '')} · confidence "
-                     f"{w['effective_confidence']:.0%}{mark}*")
+                     f"{percent(w['effective_confidence'])}{mark}*")
         lines.append("")
         if w.get("quote"):
             lines += [f"> {w['quote']}", ""]
@@ -248,7 +248,7 @@ def render_html(d: dict, root: Path | None = None) -> str:
         parts.append(f"<div class='ruling {e(d['ruling']['call'])}'><b>{e(d['ruling_line'])}</b>"
                      + (f"<p>{e(d['ruling']['case'])}</p>" if d["ruling"].get("case") else "")
                      + "".join(f"<div class='odds {e(o['kind'])}'><span>{e(o['zh'] if zh else o['en'])}</span><i><u style='width:"
-                               f"{o['p']:.0%}'></u></i><b>{o['p']:.0%}</b>"
+                               f"{o['p']:.0%}'></u></i><b>{percent(o['p'])}</b>"
                                + (f"<em>{e(o['why'])}</em>" if o.get("why") else "") + "</div>" for o in d["ruling"].get("odds", []))
                      + "</div>")
     if d.get("priority"):
@@ -280,7 +280,7 @@ def render_html(d: dict, root: Path | None = None) -> str:
                if w.get("verified") is False else "")
         parts.append(f"<div class='w {e(w['severity'])}'><h3>{e(w['title'])}</h3>"
                      f"<div class=meta>{e(bl)} · {e(SEVERITY_LATIN.get(w['severity'], ''))} · "
-                     f"{w['effective_confidence']:.0%}{unv}</div>")
+                     f"{percent(w['effective_confidence'])}{unv}</div>")
         if w.get("quote"):
             parts.append(f"<blockquote>{e(w['quote'])}</blockquote>")
         if w.get("detail"):

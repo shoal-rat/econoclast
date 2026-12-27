@@ -108,7 +108,7 @@ const S = {
     data_steps: "data steps", files: "files", integrity: "Integrity", real_world: "The real world",
     claimed: "The mechanism the paper claims", real: "How the real actors behave", institutions: "Institutions and timing",
     magnitudes: "Magnitudes", theory: "Theory", rivals: "Rival explanations", sources: "Sources",
-    table_screen: "table check", match_check: "borrowed work", match_hits: "matches", match_none: "nothing shared",
+    table_screen: "table check", match_check: "source comparison", match_hits: "matches", match_none: "nothing shared",
     selection_check: "sample choice", selection_picked: "hand-picked", selection_fair: "holds without them",
   },
   zh: {
@@ -214,7 +214,7 @@ const S = {
     data_steps: "处数据操作", files: "个文件", integrity: "诚信", real_world: "真实世界",
     claimed: "论文声称的机制", real: "真实的人如何行事", institutions: "制度与时序",
     magnitudes: "数量级", theory: "理论", rivals: "竞争性解释", sources: "资料来源",
-    table_screen: "表格核算", match_check: "抄袭比对", match_hits: "处雷同", match_none: "没有雷同",
+    table_screen: "表格核算", match_check: "来源比对", match_hits: "处相同", match_none: "没有相同之处",
     selection_check: "样本挑选", selection_picked: "有意挑选", selection_fair: "补回后依然成立",
   },
 };
@@ -256,3 +256,10 @@ export function bandText(b) { return b ? (lang === "zh" ? b.zh : b.en) : ""; }
 export function blurb(b) { return b ? (lang === "zh" ? b.blurb_zh : b.blurb_en) : ""; }
 export function sevWeight(sev) { return (world && world.severity_weight[sev]) || 0; }
 export function getWorld() { return world; }
+
+/** 0.997 is not 100%, and 0.003 is not 0%. */
+export function percent(p) {
+  if (!Number.isFinite(p)) return "";
+  if (p === 0 || p === 1 || (p >= 0.01 && p <= 0.99)) return `${Math.round(p * 100)}%`;
+  return p > 0.9995 ? ">99.9%" : p < 0.0005 ? "<0.1%" : `${(p * 100).toFixed(1)}%`;
+}

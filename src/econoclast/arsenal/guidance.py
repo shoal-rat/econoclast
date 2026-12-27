@@ -95,7 +95,7 @@ Reproduce the headline number, then find out what makes it true.
    or unfamiliar authors' program there is also prepare_environment and run_submission, which run it in isolation.
 2. Write code/reproduce.py: load the data, rebuild the paper's own specification (same sample, controls, fixed
    effects, clustering, weights) and print the focal estimate. If the authors' code is in the package (Stata, R,
-   Python), copy their exact choices; run R with Rscript when installed; translate Stata to Python.
+   Python, EViews, SPSS, SAS), copy their exact choices; run R with Rscript when installed; translate the rest to Python.
 3. fabrica_run("code/reproduce.py"), then reproduce(...) to record the paper's value against yours. A gap that
    survives honest effort is a speculum wound citing the script and output. A match is a parry.
 4. audit_code("data") lists every drop, filter, recode, trim, merge and weight. Rerun the headline without each step
@@ -132,10 +132,20 @@ A thousand roads. With data:
 Without data: compute how small a bias, a reclassification or a trend difference would erase the result, then go on.""",
     "curia": """\
 Pronounce. review_claim(...) sums up what is left of the claim. Then pronounce_verdict(...):
-- fraud_call: fabricated, manipulated, suspicious or clean. Commit to the one you believe;
+- fraud_call: fabricated (made up or copied), manipulated (changed, hidden or hand-picked), suspicious or clean. The call
+  follows your odds: when one kind of fraud stands above one half, name it, fabricated or manipulated, and let
+  fraud_confidence carry the doubt. Say what the act bought: that sentence is the heart of the accusation. A successful
+  reproduction, yours or anybody's, speaks for the code and says nothing about where the data came from. suspicious is for
+  a serious lead below one half. An honest paper gets clean, said just as plainly, whatever its misprints and
+  overstatements: clearing a good paper is worth as much as catching a bad one;
+- omission is for data and results the reader cannot find in the paper. When the contrary number is still printed there,
+  prose that oversells it is spin: a fucus wound, and the ruling stays clean. A caveat cut between drafts weighs as
+  omission when the number behind it went too;
 - fraud_confidence: how sure you are, 0 to 1. Your doubt goes in this number, so the words can stay plain;
-- fraud_odds: a probability for each of fabrication, alteration, omission, copying and error (honest mistake). Work
-  them out with proclaim("curia", focus="error_or_fraud") from everything on record, not from the last thing you saw;
+- fraud_odds: a probability for each of fabrication, alteration, omission, copying and error. The first four mean done to
+  deceive. error is the chance that an honest mistake explains the worst thing you found, not that the paper contains a
+  typo. Work them out with proclaim("curia", focus="error_or_fraud") from everything on record, not from the last thing
+  you saw;
 - fraud_reasons: for each of the five, why that number: the traces behind it, or the tests that came back clean;
 - fraud_case: what was done, where it shows, what it bought, in two to four sentences;
 - headline: one sentence the traveller will remember;
@@ -180,9 +190,17 @@ GUIDES = {
               "round, no clustering by village, school or interviewer. forensics_data, then intraclass correlations.\n"
               "- Copy real records and add noise: near-twins, whole numbers that turned fuzzy, noise that is the same size "
               "everywhere and clipped at the ends of the scale. forensics_data, match_source.\n"
+              "- Move a dataset abroad: dollars times an exchange rate, a new country in the title. The multiplication leaves "
+              "gaps between the numbers. Look at the raw values, find the factor, divide it out and see whose data that is.\n"
               "- Borrow another dataset under a new name: same order, same distribution, same odd values. match_source.\n"
               "- Move rows or swap labels between arms: broken sort order, the calculation chain, extreme values on the "
               "convenient side only. forensics_data with treatment and outcome.\n"
+              "- Grow the later waves out of the first: follow-ups that repeat the baseline to the point or differ from it by "
+              "small bell-shaped noise, heaps at round numbers that vanish after wave one, a wave-to-wave correlation higher than "
+              "any public panel gets for the same question, repeats that depend on the arm. Put the waves side by side per person.\n"
+              "- Fill the holes: a balanced panel with no word on missing values, built from sources that have them. Look up the "
+              "source's coverage, country by country and year by year: whatever it lacks and the paper has, somebody made. "
+              "Dragging cells in a spreadsheet leaves straight lines and constant growth. forensics_data (filled-gaps).\n"
               "- Delete what hurts: holes in the ids, attrition that differs by arm, a sample size that shrinks between "
               "drafts, countries left out. forensics_data, audit_selection, compare_versions.\n"
               "- Fake only the tables: percentages of no whole person, groups that do not pool, SDs too alike, separate "
@@ -198,6 +216,9 @@ GUIDES = {
               "and the test that catches it. Try every new test on a fake and an honest dataset you simulate yourself: "
               "keep it when it tells them apart.",
     "no_data": "No dataset is the normal case, and a table still talks. Work outward from the printed numbers.\n"
+               "0. If the paper prints its data (an appendix listing, a figure you can digitize), type it in and recompute "
+               "everything: each mean, each count in the prose (\"thirteen firms fell\"), each regression. Whoever changed the data "
+               "had to change it everywhere, and usually forgot a sentence.\n"
                "1. Rebuild. Copy every descriptive and result table into notes/. Denominators, group means, SDs, "
                "percentages, N by column, t and p, implied residual variance (SE times root N): table_constraints and "
                "table_forensics tell you which cells cannot coexist. Start with the mean, SD, minimum and maximum of every "
@@ -206,7 +227,8 @@ GUIDES = {
                "2. Hold them against the world. For every mean, share and trend, fetch the same quantity from an official "
                "or independent source (statistics offices, World Bank, FRED, census, central banks, industry yearbooks, "
                "other papers on the same survey): same country, same year, same definition. A sample that misses its own "
-               "population by miles was not drawn from it. One that hits a published figure to the last digit may have "
+               "population by miles was not drawn from it. A table with the same N for every variable, from sources with gaps, "
+               "means somebody filled them: find which years and countries the source never had. One that hits a published figure to the last digit may have "
                "been written from it.\n"
                "3. Ask whether it could be collected: headcount of the agency or village, survey cost, field time, response "
                "rates in comparable surveys, whether the variable existed that year, whether the policy was in force.\n"
@@ -228,7 +250,22 @@ GUIDES = {
                       "that is always there.\n"
                       "- Concealment. A step missing from the text, a comment deleted from the code, a footnote that denies "
                       "it, a refusal or a changing story when asked, a silent correction.\n"
-                      "- Consequence. Undo it: if the headline barely moves, a liar had no reason.\n"
+                      "- Purchase. Fraud buys something: a bigger or significant effect, a second study, a full sample, a cleaner "
+                      "story, a secondary result over the line. Undo the change, rerun every claim it touches and say what it bought. "
+                      "Then replay the innocent route in the authors' own software: a timeout that carries the last answer forward, an "
+                      "experimenter who pushes stuck participants on, a raw file and a cleaned one saved on different days. A route "
+                      "that produces the exact records earns the weight for error. One you can only imagine earns a share of it, and "
+                      "answers that no route in the program could have written count as evidence against the file.\n"
+                      "- Provenance. A replication that succeeds shows that this file gives these results. Tampered data reproduce "
+                      "perfectly, and so do invented data. Whether the file is a true record of the world is a separate question, "
+                      "answered by the traces of collection: order, timing, rounding, ids, the raw export against the cleaned one, "
+                      "outside sources.\n"
+                      "- Reach. Nobody invents only the clock. When one part of a record cannot have happened (one interviewer in "
+                      "two homes at once, visits on a day the office was shut), a made-up survey explains it better than any slip. "
+                      "Follow it into the rest: do neighbours resemble each other, do answers hang together the way people's do, "
+                      "does each interviewer have a habit, does the second round remember the first? A file that fails there "
+                      "too was never collected, whether or not the impossible part carries the headline. Extent decides: a failure "
+                      "that runs through the whole file is a survey nobody ran, nine odd records from one session are an incident.\n"
                       "Then put numbers on it. Start from what is usual (misprints are in most papers, hidden choices in many, "
                       "invented data in a few in a hundred), multiply by how much better each trace fits one story than the "
                       "other, and count correlated traces once. Write the result into odds and into fraud_odds.",
@@ -245,6 +282,8 @@ GUIDES = {
                "original language and in translation: copying likes to cross a language. Look for older papers on the same "
                "setting, theses, working papers, consultancy reports, retracted articles, and public datasets with the same "
                "shape. Download every serious candidate and run match_source against the paper and against the data. "
+               "Then match the paper's own files against each other, each sample and wave with every other: a second survey is "
+               "often the first one shuffled, renumbered and shifted, and same_people finds the partners. "
                "Identical estimates in a different country, year or sample are fabrication by relabelling. Check the dates to "
                "see who came first. For each reference that carries weight, open it and see whether it says what it is cited for.",
     "noise": "Added jitter, masking or swapped records leave traces: grid violations, clipped endpoints, variance "

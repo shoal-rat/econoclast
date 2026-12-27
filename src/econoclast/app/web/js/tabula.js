@@ -2,7 +2,7 @@
 
 import { api } from "./bridge.js";
 import { escapeHtml } from "./director.js";
-import { bandFor, blurb, bladeName, getLang, getWorld, t } from "./i18n.js";
+import { bandFor, blurb, bladeName, getLang, getWorld, percent, t } from "./i18n.js";
 import { md } from "./md.js";
 import { hash, paintScar } from "./stage.js";
 import { rulingText, scoreView, sevDots, toast } from "./ui.js";
@@ -103,7 +103,7 @@ function rulingPanel(r) {
   return `<section class="ruling ${r.call}"><h2>${t("ruling")}</h2><b class="call">${escapeHtml(rulingText(r))}</b>
     ${r.case ? `<p>${escapeHtml(r.case)}</p>` : ""}
     ${(r.odds || []).map((o) => `<div class="odds ${o.kind}"><span>${escapeHtml(zh ? o.zh : o.en)}</span>
-      <i><u style="width:${Math.round(o.p * 100)}%"></u></i><b>${Math.round(o.p * 100)}%</b>${o.why ? `<em>${escapeHtml(o.why)}</em>` : ""}</div>`).join("")}</section>`;
+      <i><u style="width:${Math.round(o.p * 100)}%"></u></i><b>${escapeHtml(percent(o.p))}</b>${o.why ? `<em>${escapeHtml(o.why)}</em>` : ""}</div>`).join("")}</section>`;
 }
 
 function fieldSection(fld) {

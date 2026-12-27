@@ -54,6 +54,27 @@ def test_replication_findings_on_fragile(tmp_path):
     assert all(w.artifacts == ["out/viae.json"] for w in wounds)
 
 
+def test_the_papers_own_choice_is_always_on_the_grid(tmp_path):
+    data = tmp_path / "d.csv"
+    _fragile_dataset(data)
+    base = dict(data=str(data), outcome="y", treatment="treat", required_controls=["c1"], controls_pool=["c2"])
+    curve = run_multiverse(SpecConfig.from_dict({**base, "sample_filters": ["c2 > 0"], "reference": {
+        "controls": ["c1", "c2"], "cluster": None, "filter": ""}}))
+    assert curve.preferred.n == 500 and curve.summary["n_specs_run"] == 4
+    with pytest.raises(ValueError, match="did you mean 'controls_pool'"):
+        SpecConfig.from_dict({**base, "controls_pol": ["c2"]})
+
+
+def test_a_constant_control_is_dropped_not_fatal(tmp_path):
+    data = tmp_path / "d.csv"
+    _fragile_dataset(data)
+    d = pd.read_csv(data).assign(male=lambda d: (d.c2 > 0).astype(int))
+    d.to_csv(data, index=False)
+    curve = run_multiverse(SpecConfig(data=str(data), outcome="y", treatment="treat", required_controls=["c1", "male"],
+                                      sample_filters=["", "male == 1"]))
+    assert curve.summary["n_specs_run"] == 2
+
+
 def test_template_config(tmp_path):
     data = tmp_path / "d.csv"
     _fragile_dataset(data)

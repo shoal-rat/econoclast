@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
+from difflib import get_close_matches
 from pathlib import Path
 from typing import Any
 
@@ -79,6 +80,11 @@ class SpecConfig:
         for need in ("data", "outcome", "treatment"):
             if not d.get(need):
                 raise ValueError(f"spec needs '{need}'")
+        known = {f.name for f in fields(cls)}
+        if strange := [k for k in d if k not in known]:
+            hints = {k: get_close_matches(k, sorted(known), 1, 0.5) for k in strange}
+            raise ValueError("spec does not know " + ", ".join(f"'{k}'" + (f" (did you mean '{h[0]}'?)" if h else "")
+                                                               for k, h in hints.items()) + f". Keys: {', '.join(sorted(known))}")
         return cls(
             data=d["data"],
             outcome=d["outcome"],

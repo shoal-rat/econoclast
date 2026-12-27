@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import sys
 from pathlib import Path
 
@@ -204,8 +205,9 @@ def resume(case_id: str = typer.Argument(..., help="The case id (see `econoclast
     import os
 
     from econoclast.case.store import Case
-    from econoclast.sicarius import Hunt, NoAgent
+    from econoclast.sicarius import Hunt, NoAgent, reap_orphans
 
+    reap_orphans()  # a hunt whose process died still says "running"
     case = Case(case_id) if Path(case_id).expanduser().is_dir() else Case.load(case_id)
     if case.verdict() is not None:
         console.print("[yellow]That hunt already has its verdict.[/]")
@@ -224,9 +226,20 @@ def resume(case_id: str = typer.Argument(..., help="The case id (see `econoclast
 
 def _follow(case, h, *, resume: str = "", seen: int = 0) -> None:  # noqa: ANN001
     """Run the hunt in a thread and print its events in the terminal."""
+    import contextlib
+    import os
+    import signal
     import threading
     import time
 
+    def called_off(*_):  # noqa: ANN002, ANN202
+        raise KeyboardInterrupt
+
+    if threading.current_thread() is threading.main_thread():
+        for name in ("SIGTERM", "SIGHUP"):  # the app's stop button, a closed terminal
+            if hasattr(signal, name):
+                signal.signal(getattr(signal, name), called_off)
+    case.update_meta(runner_pid=os.getpid())
     t = threading.Thread(target=lambda: h.run(resume=resume), daemon=True)
     t.start()
     try:
@@ -236,9 +249,14 @@ def _follow(case, h, *, resume: str = "", seen: int = 0) -> None:  # noqa: ANN00
                 _print_event(case, ev)
             time.sleep(0.4)
     except KeyboardInterrupt:
-        console.print("[yellow]Calling off the hunt…[/]")
+        with contextlib.suppress(OSError):  # the terminal may be gone
+            console.print("[yellow]Calling off the hunt…[/]")
         h.abort()
         t.join(timeout=15)
+    except BaseException:
+        h.abort()  # never leave the agent running with nobody listening
+        t.join(timeout=15)
+        raise
     v = case.verdict()
     if v:
         f = v["fragility"]
@@ -273,7 +291,10 @@ def _print_event(case, ev: dict) -> None:  # noqa: ANN001
 
         console.print(f"\n[bold yellow]The Sicarius asks for your help:[/] {escape(ev.get('what', ''))}\n"
                       f"  {escape(ev.get('why', ''))}" + (f"\n  where: {ev.get('where')}" if ev.get("where") else ""))
-        ans = Prompt.ask("  Path or URL (blank = I can't)", default="")
+        try:
+            ans = Prompt.ask("  Path or URL (blank = I can't)", default="") if sys.stdin.isatty() else ""
+        except EOFError:
+            ans = ""
         if ans.strip():
             p = Path(ans.strip()).expanduser()
             if p.exists():
@@ -288,6 +309,8 @@ def _print_event(case, ev: dict) -> None:  # noqa: ANN001
                 case.answer_plea(ev["plea_id"], url=ans.strip())
         else:
             case.answer_plea(ev["plea_id"], declined=True)
+            if not sys.stdin.isatty():
+                console.print("  [dim]Nobody is at this terminal; the hunt goes on without it.[/]")
     elif k == "case.resumed":
         console.rule(f"[bold #c9a23a]Resumed[/] [dim]attempt {ev.get('attempt')} · {ev.get('reason')}[/]")
     elif k == "retry.wait":
@@ -316,6 +339,12 @@ def arsenal(case_dir: str = typer.Option("", "--case", help="The case folder to 
         case = Case.create(paper="(attached to an interactive agent session)", note="mcp")
         case.update_meta(status="attached")
         case_dir = str(case.root)
+        try:
+            main(case_dir)
+        finally:
+            if case.root.exists() and not case.events():
+                shutil.rmtree(case.root, ignore_errors=True)  # this session never opened a paper
+        return
     main(case_dir)
 
 

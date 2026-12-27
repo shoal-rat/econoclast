@@ -279,6 +279,65 @@ def test_independent_datasets_do_not_match():
     assert sum(h > 0 for h in hits) <= 1
 
 
+def students(seed: int, n: int = 340) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    able = rng.normal(size=n)
+    return pd.DataFrame({"attended": np.clip(np.round(26 + 3 * able + rng.normal(0, 4, n)), 0, 32),
+                         "prior": np.clip(np.round(2.6 + .4 * able + rng.normal(0, .3, n), 2), 0, 4),
+                         "term": np.clip(np.round(2.6 + .5 * able + rng.normal(0, .5, n), 2), 0, 4),
+                         "act": np.round(22 + 2 * able + rng.normal(0, 2, n)), "final": np.round(26 + 3 * able + rng.normal(0, 3, n))})
+
+
+def test_a_second_sample_made_from_the_first_is_seen_through():
+    rng, first = np.random.default_rng(5), students(1, 680)
+    second = first.sample(340, random_state=2).reset_index(drop=True)
+    second["attended"] = np.round(second.attended * 28 / 32)
+    second["prior"], second["term"] = (second.prior + .08).round(2), (second.term - .06).round(2)
+    second["final"] = np.round(second.final * 1.25 + rng.normal(0, 1, 340))
+    second.loc[:4, "act"] = np.nan  # gaps must not break the row comparison
+    found = matching.tables(second, first)
+    assert found["shared_rows"] == 0 and found["same_people"]["suspect"] and found["hits"]
+    assert found["same_people"]["changes"]["prior"]["plus"] == pytest.approx(.08, abs=.01)
+    assert not any(matching.same_people(students(s), students(500 + s, 680))["suspect"] for s in range(40))
+
+
+def villages(seed: int, share: float) -> pd.DataFrame:
+    rng, place = np.random.default_rng(seed), np.repeat(np.arange(44), 20)
+    out = {"village": place}
+    for k in range(8):
+        out[f"answer_{k}"] = np.round(50 + 10 * (np.sqrt(share) * rng.normal(size=44)[place] + np.sqrt(1 - share) * rng.normal(size=880)))
+    return pd.DataFrame(out)
+
+
+def test_invented_villages_have_no_neighbours():
+    assert sum(bool(tampering.no_neighbours(villages(s, 0.0))) for s in range(40)) >= 30
+    assert sum(bool(tampering.no_neighbours(villages(s, 0.04))) for s in range(40)) == 0
+    named = [{f["test"] for f in tampering.scan(villages(s, 0.0))["flags"]} for s in range(5)]
+    assert sum("no-neighbours" in tests for tests in named) >= 3
+
+
+def panel(seed: int) -> pd.DataFrame:
+    rng, rows = np.random.default_rng(seed), []
+    for c in range(27):
+        level, x = rng.normal(50, 15), 0.0
+        for year in range(1990, 2019):
+            x = .8 * x + rng.normal(0, 2)
+            rows.append((f"C{c:02d}", year, round(level + .3 * (year - 1990) + x, 2)))
+    return pd.DataFrame(rows, columns=["country", "year", "rd_spending"])
+
+
+def test_gaps_filled_in_with_a_ruler_show():
+    alarms = sum(bool(tampering.filled_gaps(panel(s))) for s in range(40))
+    assert alarms == 0
+    d = panel(1)
+    for c in ("C03", "C11", "C19", "C24"):  # drag the last two years down the sheet
+        i = d.index[d.country == c][-6:]
+        d.loc[i, "rd_spending"] = (d.rd_spending[i[0] - 1] + .73 * np.arange(1, 7)).round(2)
+    found = tampering.filled_gaps(d)
+    assert found[0]["column"] == "rd_spending" and {r["unit"] for r in found[0]["lines"]} == {"C03", "C11", "C19", "C24"}
+    assert "filled-gaps" in {f["test"] for f in tampering.scan(d)["flags"]}
+
+
 def test_shared_numbers_and_sentences_are_found():
     old = ("Rural households reported a mean yearly income of 4,317 yuan in the first wave. The estimates are 0.1372 "
            "(0.0413), 0.2281 (0.0977) and 0.3164 (0.1205) with 2,914 observations in 57 villages and 11 counties.")

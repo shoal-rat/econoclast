@@ -52,13 +52,28 @@ For this test there was no agent, no web and no news. Each check got one spreads
 
 **What about honest papers?** The signing and the deadline experiments were both rerun later, and the new data are public too. The same checks went through all eight of those datasets and raised no serious flag.
 
-Most of these traces were first found by people, above all by [Data Colada](https://datacolada.org), and we wrote several of the checks with their files open. So the table shows that the checks work. It does not say how often they will catch a fake that nobody has seen yet. [What is known about each case, who disputes it, and how to rerun the table](docs/real-cases.md)
+Most of these traces were first found by people, above all by [Data Colada](https://datacolada.org), and we wrote several of the checks with their files open. So the table shows that the checks work. For fakes that nobody had seen, there are the blind tests below. [What is known about each case, who disputes it, and how to rerun the table](docs/real-cases.md)
+
+## Then we gave it papers nobody had seen
+
+Other agents wrote 24 complete papers and drew lots for which to fake. The answers were sealed before the first hunt, and for some papers the hunter got nothing but the printed tables.
+
+| | Papers | What it said |
+|:--|--:|:--|
+| Faked | 17 | 16 named as fabricated or manipulated, 1 called suspicious |
+| Honest, most with a small slip planted | 7 | 7 cleared |
+
+It recognised a "Chinese factory survey" as Michigan data from the 1980s with the wages multiplied by 2.86, and a "northern county" as London in 1899. The one it did not quite dare to name was a survey written entirely by a random number generator. When a new one came up in the second round, it did.
+
+It also hunted five retracted papers from the real world: two it called fabricated, three suspicious. [Every paper, every ruling and what the tests cannot show](docs/blind-tests.md)
 
 ## Think like the forger
 
 The agent starts by planning the fraud: copy some respondents and blur them with noise, move the awkward rows to the other arm, build one survey wave out of another, keep only the countries that agree. Then it tests for each move.
 
 To measure that part, we planted seven such tricks in 100 synthetic datasets each. Every trick was caught at least 97 times out of 100. Of 100 honest surveys none was flagged, and of 100 country samples drawn at random, one. Run the trials yourself with `python tools/dev/forgery_trials.py`.
+
+**It opens the files your field uses:** Stata, EViews, SPSS, SAS, R, Excel and CSV, with the code beside them in Stata, EViews, SPSS, SAS, R or Python. You do not need a licence for any of them.
 
 It also searches online for numbers, sentences and columns taken from someone else's work, checks that the references exist, and compares earlier versions of the paper for results that quietly disappeared.
 
@@ -119,13 +134,13 @@ codex mcp add econoclast -- econoclast arsenal
 
 Then say: "Use econoclast to check whether this paper is faked: *link*." You get the same tools, the same orders and the same PDF, and the app shows the hunt live.
 
-On Apple silicon with macOS 14+ there is also a [DMG](https://github.com/shoal-rat/econoclast/releases). Take the newest pre-release: the stable 2.1.0 predates the ruling and the PDF report. The app is not notarized, so the first launch needs right-click, then Open. [More on builds](docs/releases.md)
+On Apple silicon with macOS 14+ there is also a [DMG](https://github.com/shoal-rat/econoclast/releases). Take the latest release. The app is not notarized, so the first launch needs right-click, then Open. [More on builds](docs/releases.md)
 
 ### What it costs
 
 On the previous release, eight finished hunts with Claude Code used about $2 to $10 of tokens each at API prices, and most took 10 to 16 minutes. A subscription covers that within its limits. If you hit a limit mid-hunt, resume later and it picks up where it stopped.
 
-With Codex, hunts default to `gpt-6.3-astra` at maximum effort. If you have both agents, choose with `--backend claude` or `--backend codex`.
+With Codex, hunts default to `gpt-6.3-astra` at maximum effort and take longer: half an hour is typical, and the longest of our blind tests took 53 minutes. If you have both agents, choose with `--backend claude` or `--backend codex`.
 
 **To find out where to spend, screen a whole folder first.** This checks the printed numbers on your machine and uses no tokens at all:
 
@@ -145,7 +160,7 @@ The agent appears as the *Sicarius*, a hooded assassin who steps out of a Ravenn
 
 ## Before you go public
 
-Reports stay on your computer. The probabilities are the agent's judgment and have not been calibrated against papers of known guilt. So before you post, rerun the decisive check from the case folder and read the quotes in context. A finding someone else can reproduce is far harder to wave away.
+Reports stay on your computer. The probabilities are the agent's judgment. In [blind tests](docs/blind-tests.md) they pointed the right way, but 24 papers are too few to promise that 90% means nine times in ten. A successful replication does not clear a paper either: altered data reproduce perfectly. So before you post, rerun the decisive check from the case folder and read the quotes in context. A finding someone else can reproduce is far harder to wave away.
 
 The agent browses the web, downloads files and runs its own code. If your material is confidential, use `--no-research` (Codex only), which limits it to the files you supply and still sends them to the model service. [What the agent can access](docs/autonomy.md)
 

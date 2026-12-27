@@ -95,6 +95,11 @@ def test_mille_viae_runs_and_records_wounds(armed):
     assert any(w.blade == "mille_viae" for w in case.wounds())
     bad = a.mille_viae({"data": "data/d.csv", "outcome": "nope", "treatment": "treat"})
     assert bad["ok"] is False
+    before = len(case.wounds())
+    case.update_meta(lang="zh")  # a Chinese report: the agent writes the finding itself
+    zh = a.mille_viae({"data": "data/d.csv", "outcome": "y", "treatment": "treat", "controls_pool": ["c1", "c2"],
+                       "controls_mode": "powerset", "preferred_sign": 1})
+    assert zh["findings"][0]["blade"] == "mille_viae" and "inflict_wound" in zh["record"] and len(case.wounds()) == before
 
 
 def test_plea_round_trip(armed):
@@ -174,3 +179,76 @@ def test_fetch_paper_records_the_file(tmp_path, monkeypatch):
     assert res["ok"] and res["path"] == "paper/p.pdf"
     ev = [e for e in case.events() if e["kind"] == "acquired"][-1]
     assert ev["filetype"] == "pdf" and ev["ok"] is True
+
+
+def test_a_table_of_standard_deviations_is_one_question(armed):
+    from econoclast.tesserae.abacus import check
+    from econoclast.tesserae.claims import extract_statistics
+
+    table = "\n".join(f"Item {k} {5 + k}.1*** (3.{k}0)" for k in range(6))
+    flags = check(extract_statistics(table, table="Table 1", source="table"))
+    assert len(flags) == 1 and "standard deviations" in flags[0]["issue"]
+    alone = check(extract_statistics("a 0.50*** (0.10)\nb 0.40*** (0.30)\nc 0.90*** (0.20)\nd 0.70*** (0.10)", source="table"))
+    assert len(alone) == 1 and "0.4/0.3" in alone[0]["issue"]
+
+
+def test_code_audit_reads_a_folder_when_only_case_files_are_allowed(armed, monkeypatch):
+    case, a = armed
+    monkeypatch.setenv("ECONOCLAST_CASE_MATERIALS", "1")
+    (case.path("data") / "clean.do").write_text("drop if income > 90000\nregress y x\n")
+    assert a.audit_code("data")["n_files"] == 1
+    with pytest.raises(ValueError):
+        a.audit_code("..")
+
+
+def test_the_ruling_understands_near_words(armed):
+    case, a = armed
+    res = a.pronounce_verdict("h", "a", "c", fraud_call="fabrication", fraud_confidence=0.9, fraud_case="x",
+                              fraud_odds=dict(fabrication=.9, alteration=.1, omission=.1, copying=.1, error=.05),
+                              fraud_reasons=dict.fromkeys(("fabrication", "alteration", "omission", "copying", "error"), "why"))
+    assert "error" not in res and json.loads(case.path("verdict.json").read_text())["ruling"]["call"] == "fabricated"
+
+
+def test_several_blades_are_parried_in_one_call(armed):
+    case, a = armed
+    assert a.parry("theoria, novacula、tuba", "No model and no slogans in this paper.")["recorded"] == ["theoria", "novacula", "tuba"]
+    assert [e["parry"]["blade"] for e in case.events() if e["kind"] == "parry"] == ["theoria", "novacula", "tuba"]
+    assert "banana" in a.parry("theoria, banana", "x")["error"]
+
+
+def test_a_playbook_is_handed_out_once(armed):
+    _, a = armed
+    first = a.proclaim("scriptorium", focus="copying")["checks"]
+    second = a.proclaim("aula", focus="copying")["checks"]
+    third = a.proclaim("aula", focus="again copying")["checks"]
+    assert first and first == third and all(len(v) < 120 for v in second.values())
+
+
+def test_an_empty_file_proves_nothing_and_a_folder_is_evidence(armed):
+    case, a = armed
+    case.path("out").mkdir(exist_ok=True)
+    case.path("out", "empty.csv").write_text("")
+    case.path("work").mkdir(exist_ok=True)
+    case.path("work", "a.py").write_text("print(1)")
+    rec = a.reproduce("main", 1.0, 1.0, output="out/empty.csv", inputs=["work"])
+    assert "out/empty.csv" in rec["warning"] and not rec["missing"]
+
+
+def test_the_abacus_calculates_what_the_agent_read(armed):
+    case, a = armed
+    res = a.abacus([{"where": "表2第3列", "coef": "−0.018", "se": "(0.005)", "stars": "***"}, {"where": "表2第4列", "coef": 0.03, "se": 0.04, "stars": 2},
+                    {"where": "p. 7", "test": "F", "df1": 2, "df2": 97, "stat": 4.5, "p": 0.013},
+                    {"where": "p. 8", "test": "t", "df1": 48, "stat": 1.2, "p": 0.03}])
+    assert [c["t"] for c in res["computed"][:2]] == [-3.6, .75] and res["computed"][2]["p"] == pytest.approx(.0135, abs=.0005)
+    assert [f["where"] for f in res["flags"]] == ["表2第4列", "p. 8"]
+    assert [e["n_flags"] for e in case.events() if e.get("about") == "abacus"] == [2]
+
+
+def test_the_agent_may_hand_over_the_reference_list(armed, monkeypatch):
+    from econoclast.tesserae import references
+
+    _, a = armed
+    seen = []
+    monkeypatch.setattr(references, "verify_references", lambda refs, max_refs: seen.extend(refs) or [])
+    a.check_references(references=["丁守海. 最低工资管制的就业效应分析[J]. 中国社会科学, 2010(1)."])
+    assert seen == ["丁守海. 最低工资管制的就业效应分析[J]. 中国社会科学, 2010(1)."]

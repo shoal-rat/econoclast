@@ -73,8 +73,12 @@ def terminal_digits(numbers: list[str]) -> dict:
         p = float(chi2d.sf(chi2, 9))
     except ImportError:  # pragma: no cover
         p = math.exp(-chi2 / 2)
+    # tables pad with zeros (0.50, 1.00), so an excess of zeros alone is typesetting: the other nine must be uneven too
+    rest = n - counts.get("0", 0)
+    chi9 = sum((counts.get(str(d), 0) - rest / 9) ** 2 / (rest / 9) for d in range(1, 10)) if rest else 0.0
     return {"n": n, "ran": True, "chi2": round(chi2, 2), "p": round(p, 4),
-            "counts": {str(d): counts.get(str(d), 0) for d in range(10)}, "suspect": p < 0.01}
+            "counts": {str(d): counts.get(str(d), 0) for d in range(10)},
+            "suspect": p < 0.001 and (chi9 > 20.09 or counts.get("0", 0) < n / 10)}  # 20.09: p = 0.01 with 8 df
 
 
 def scan(claims: list[StatClaim], text: str) -> dict:
@@ -130,7 +134,7 @@ def scan(claims: list[StatClaim], text: str) -> dict:
 
     # terminal digits of printed decimals
     nums = re.findall(r"(?<![\w.])-?\d+\.\d{2,}(?![\d])", text)
-    td = terminal_digits(nums)
+    td = terminal_digits(list(dict.fromkeys(nums)))  # a number quoted twice is one number
     if td.get("suspect"):
         flags.append({"test": "terminal-digits", "hint": "low",
                       "issue": f"last digits of {td['n']} printed numbers are far from uniform (p = {td['p']})",

@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 from econoclast.case.store import Case
+from econoclast.formats import TABLES
 
 KEEP_NAMES = {"case.json", "events.jsonl", "verdict.json", "tabula.html", "tabula.pdf", "tabula.md", "tabula.json",
               "MANDATE.md", "mcp.json", "vault.json", ".meta.lock"}
@@ -55,7 +56,7 @@ def _candidates(case: Case, skip: list[Path]) -> list[Path]:
         if any(posix.startswith(d + "/") for d in ALWAYS_PACK_DIRS):
             out.append(f)
         elif rel.parts[0] in KEEP_SMALL_DIRS and f.stat().st_size < SMALL and \
-                f.suffix.lower() not in (".csv", ".dta", ".parquet", ".zip", ".xlsx", ".sav", ".pdf", ".log"):
+                f.suffix.lower() not in (*TABLES, ".zip", ".pdf", ".log"):
             continue
         elif len(rel.parts) == 1 and f.stat().st_size < SMALL and not f.suffix.lower() == ".log":
             continue

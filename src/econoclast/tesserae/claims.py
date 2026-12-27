@@ -11,6 +11,7 @@ cheaper than a false positive (a fabricated stat).
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 from econoclast.tesserae.models import StatClaim
 
@@ -34,10 +35,8 @@ TESTDF_RE = re.compile(
     re.IGNORECASE,
 )
 
-# Regression cell:  0.123*** (0.045)  — coefficient, stars, SE in parentheses.
-COEF_SE_RE = re.compile(
-    r"(?<![\w.])(-?−?\d+\.\d+)\s*(\*{1,3}|†|‡)?\s*\(\s*(\d+\.\d+)\s*\)"
-)
+# Regression cells:  a coefficient with its stars (groups 1, 2), or a standard error in parentheses (group 3).
+CELL_RE = re.compile(r"(?<![\w.])(-?−?\d+\.\d+)(?![\w.%])\s*(\*{1,3}|†|‡)?|\(\s*(\d+\.\d+)\s*\)")
 
 # Mean / SD:  M = 3.45, SD = 1.20
 MEAN_SD_RE = re.compile(
@@ -142,15 +141,14 @@ def extract_statistics(
         claims.append(claim)
 
     # --- coefficient / standard-error cells ----------------------------------
-    for cm in COEF_SE_RE.finditer(text):
-        coef = _to_float(cm.group(1))
-        se = _to_float(cm.group(3))
+    for cell, err in _cells(text, table=source == "table"):
+        coef, se = _to_float(cell.group(1)), _to_float(err.group(3))
         if coef is None or se is None:
             continue
-        claim = _ctx(cm.start(), cm.end())
+        claim = _ctx(cell.start(), cell.end())
         claim.coef = coef
         claim.se = se
-        claim.stars = len(cm.group(2)) if cm.group(2) and cm.group(2)[0] in "*" else 0
+        claim.stars = len(cell.group(2)) if cell.group(2) and cell.group(2)[0] in "*" else 0
         claims.append(claim)
 
     # --- means + SDs ---------------------------------------------------------
@@ -176,6 +174,34 @@ def extract_statistics(
     return claims
 
 
+def _cells(text: str, *, table: bool = False) -> list[tuple[re.Match, re.Match]]:
+    """Pair coefficients with standard errors, whether they sit side by side or a row of coefficients is followed by a
+    row of standard errors. Rows of unequal length, and tables whose columns came out scrambled, pair nothing."""
+    pairs, row, errors, last = [], [], [], None
+
+    def close() -> None:
+        if len(row) == len(errors):
+            pairs.extend(zip(row, errors, strict=True))
+        row.clear()
+        errors.clear()
+
+    for m in CELL_RE.finditer(text):
+        adjacent = last is not None and not text[last.end():m.start()].strip(" \t\r\n&|\\")
+        if m.group(1):
+            if errors or not adjacent:
+                close()
+            row.append(m)
+        elif adjacent and (row or errors):
+            errors.append(m)
+        elif table and not adjacent:
+            return []  # standard errors away from any coefficient: this table was cut up on the way out of the PDF
+        else:
+            close()
+        last = m
+    close()
+    return pairs
+
+
 def _nearest_p(p_matches, after: int, window: int):
     best = None
     best_d = window + 1
@@ -195,8 +221,13 @@ def extract_claims_from_paper(paper) -> list[StatClaim]:  # noqa: ANN001 (Paper,
             claims.extend(extract_statistics(sec.text, section=sec.name, source="text"))
     else:
         claims.extend(extract_statistics(paper.text, source="text"))
+    printed = Counter((c.coef, c.se) for c in claims if c.coef is not None)
     for tbl in paper.tables:
-        claims.extend(extract_statistics(tbl.raw, table=tbl.label, source="table"))
+        for c in extract_statistics(tbl.raw, table=tbl.label, source="table"):
+            if c.coef is not None and printed[(c.coef, c.se)] > 0:  # the page text already holds this cell
+                printed[(c.coef, c.se)] -= 1
+                continue
+            claims.append(c)
     return _dedupe(claims)
 
 

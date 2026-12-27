@@ -26,7 +26,7 @@ log = get_logger("fabrica")
 # Lean by default; heavy extras (pyfixest + numba, pyarrow, scikit-learn, doubleml, ...) are installed on
 # demand with fabrica_build(extra_packages=[...]) so the shared workshop stays small.
 BASE_PACKAGES = (
-    "numpy", "pandas", "scipy", "statsmodels", "linearmodels", "matplotlib", "pyreadstat", "openpyxl", "xlrd",
+    "numpy", "pandas", "scipy", "statsmodels", "linearmodels", "matplotlib", "pyreadstat", "openpyxl", "xlrd", "rdata",
     "rdrobust", "rddensity", "httpx",
 )
 PYTHON_VERSION = "3.12"
@@ -175,6 +175,7 @@ def run_script(script: str | Path, *, cwd: str | Path, timeout: float = 900.0,
         "returncode": rc,
         "seconds": round(time.time() - started, 1),
         "stdout_tail": out[-6000:],
+        **({"stdout_cut": f"the first {len(out) - 6000} characters are not shown: write long results to a file in out/"} if len(out) > 6000 else {}),
         "stderr_tail": err[-3000:],
         "new_files": new_files[:50],
     }

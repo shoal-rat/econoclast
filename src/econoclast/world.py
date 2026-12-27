@@ -90,7 +90,7 @@ BLADES: tuple[Blade, ...] = (
           "specification_search"),
     Blade("canistrum", "Canistrum", "The Fruit Basket", "果篮之刃",
           "Cherry-picking: convenient samples, windows, subgroups, outcomes, dropped data.",
-          "挑樱桃：恰到好处的样本、时间窗、子群体、结果变量，以及被丢掉的数据。",
+          "挑着用：恰到好处的样本、时间窗、子群体、结果变量，以及被丢掉的数据。",
           "cherry_picking"),
     Blade("persona", "Persona", "The Mask", "面具之刃",
           "Identification: is the causal face real, or a mask over correlation?",
@@ -98,7 +98,7 @@ BLADES: tuple[Blade, ...] = (
           "identification"),
     Blade("inversio", "Inversio", "The Inversion", "倒置之刃",
           "Reverse causality: the outcome driving the cause, simultaneity, timing that runs backwards.",
-          "倒因为果：结果反过来驱动原因、互为因果、时间顺序对不上。",
+          "因果倒置：结果反过来驱动原因、互为因果、时间顺序对不上。",
           "reverse_causality"),
     Blade("theoria", "Theoria", "The Theory", "理论之刃",
           "Theory misused: a model whose assumptions fail here, or that predicts something else.",
@@ -194,8 +194,8 @@ SEALS: tuple[Seal, ...] = (
          "No sign of fabricated numbers, rewritten versions, undisclosed data steps or spin.",
          "没有发现编造的数字、被改写的版本、未披露的数据操作或粉饰。"),
     Seal("dubium", "Sigillum dubium", "Seal questioned", "封印存疑",
-         "Traces of tampering or spin. The stamped wounds below say where.",
-         "有篡改或粉饰的痕迹，具体位置见下方盖章的伤口。"),
+         "Numbers that need correcting, or traces of tampering or spin. The stamped wounds below say where.",
+         "有需要更正的数字，或者篡改、粉饰的痕迹，具体位置见下方盖章的伤口。"),
     Seal("fractum", "Sigillum fractum", "Seal broken", "封印破损",
          "Numbers that cannot be true, or data and versions bent toward the conclusion.",
          "出现了不可能成立的数字，或者数据与版本被朝着结论的方向掰弯。"),
@@ -272,6 +272,8 @@ SCREENS: dict[str, tuple[str, str]] = {
     "flat-change": ("change drawn evenly up to a ceiling", "变化量均匀到顶"),
     "vanished-rounding": ("rounding that vanished", "取整习惯消失"),
     "unrounded-guesses": ("guesses nobody rounded", "估计值没人取整"),
+    "filled-gaps": ("gaps filled in with a ruler", "用直线补出来的数据"),
+    "no-neighbours": ("neighbours who share nothing", "同村人毫无相似"),
     "unrelated-repeats": ("repeats that ignore each other", "重复测量互不相关"),
     "mixed-fonts": ("two fonts in one column", "一列数字两种字体"),
     "mean-out-of-range": ("mean outside its own range", "均值超出最小最大值"),
@@ -283,6 +285,13 @@ RULING_KEYS = tuple(r.key for r in RULINGS)
 FRAUD_KEYS = tuple(k.key for k in FRAUD_KINDS)
 STATION_KEYS = tuple(s.key for s in STATIONS)
 BLADE_KEYS = tuple(b.key for b in BLADES)
+
+
+def percent(p: float) -> str:
+    """A probability in words a reader can trust: 0.997 is not 100%, and 0.003 is not 0%."""
+    if p in (0, 1) or 0.01 <= p <= 0.99:
+        return f"{p:.0%}"
+    return ">99.9%" if p > 0.9995 else "<0.1%" if p < 0.0005 else f"{p:.1%}"
 
 
 def station(key: str) -> Station | None:
