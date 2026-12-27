@@ -77,7 +77,7 @@ Papers made for a test are tidier than life, so ten published ones went through 
 
 The hunter missed the filled gaps in the fourth paper: from the printed tables alone it saw that something was off, and not what. That miss is why there is now a check for panels completed with a ruler. The model may also have read about the first and third cases during training, so give those two less weight.
 
-**Five others stand unretracted, and independent teams have reproduced their results.** The hunter called three of them clean, one suspicious and one manipulated. We do not name the papers, and we do not score these rulings. A successful reproduction shows that the data lead to the published numbers. It cannot show that the data are genuine: altered data reproduce perfectly. So nobody can say yet which of these rulings is right.
+**Five others stand unretracted, and independent teams have reproduced their results.** The hunter called three of them clean, one suspicious and one manipulated. We do not name the papers, and we do not score these rulings. A successful reproduction shows that the data lead to the published numbers. It cannot show that the data are genuine: altered data reproduce perfectly. So nobody can say yet which of these rulings is right. We changed our minds about this after seeing the results: the original pass line counted reproduced papers as honest, and read that way, the one called manipulated would have failed it.
 
 ## The checks alone, on real data files
 
